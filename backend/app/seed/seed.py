@@ -1,0 +1,610 @@
+
+import argparse
+from datetime import datetime, date, time, timedelta
+from pathlib import Path
+
+from pwdlib import PasswordHash
+from sqlalchemy import select, delete
+
+from app.database.connection import SessionLocal
+from app.models import (
+    Role,
+    Group,
+    User,
+    Discipline,
+    GroupDiscipline,
+    Task,
+    Submission,
+    Grade,
+    Lesson,
+    Attendance,
+    Notification,
+    DashboardSetting
+)
+
+
+password_hasher = PasswordHash.recommended()
+
+SEED_FILES_DIR = Path(__file__).resolve().parent / "files"
+
+
+def get_or_create(db, model, lookup, defaults=None):
+    """
+    Находит существующую запись или создаёт новую.
+
+    Если запись уже есть, обновляет её подготовленные поля.
+    """
+
+    defaults = defaults or {}
+
+    obj = db.scalar(
+        select(model).filter_by(**lookup)
+    )
+
+    if obj is None:
+        obj = model(**lookup, **defaults)
+        db.add(obj)
+        db.flush()
+    else:
+        for key, value in defaults.items():
+            setattr(obj, key, value)
+
+    return obj
+
+
+def ensure_user(
+    db,
+    username,
+    full_name,
+    password,
+    role_id,
+    group_id=None
+):
+    """
+    Создаёт пользователя, если его ещё нет.
+    Пароль сохраняется только в виде хеша.
+    """
+
+    user = db.scalar(
+        select(User).where(User.username == username)
+    )
+
+    if user is None:
+        user = User(
+            username=username,
+            full_name=full_name,
+            password_hash=password_hasher.hash(password),
+            role_id=role_id,
+            group_id=group_id
+        )
+        db.add(user)
+        db.flush()
+    else:
+        user.full_name = full_name
+        user.role_id = role_id
+        user.group_id = group_id
+
+    return user
+
+
+def prepare_files():
+    """
+    Создаёт тестовые файлы, если их ещё нет.
+    """
+
+    SEED_FILES_DIR.mkdir(parents=True, exist_ok=True)
+
+    files = {
+        "lab1.txt": "Тестовая лабораторная работа №1.",
+        "lab2.txt": "Тестовая лабораторная работа №2."
+    }
+
+    for filename, content in files.items():
+        path = SEED_FILES_DIR / filename
+
+        if not path.exists():
+            path.write_text(content, encoding="utf-8")
+
+
+def seed_data(db):
+    """
+    Заполняет базу данными для пяти историй MVP.
+    """
+
+    # 1. Создание ролей
+    student_role = get_or_create(
+        db,
+        Role,
+        {"name": "student"}
+    )
+
+    teacher_role = get_or_create(
+        db,
+        Role,
+        {"name": "teacher"}
+    )
+
+    # 2. Создание учебных групп
+    group_1 = get_or_create(
+        db,
+        Group,
+        {"name": "ИС-01"}
+    )
+
+    group_2 = get_or_create(
+        db,
+        Group,
+        {"name": "ИС-02"}
+    )
+
+    # 3. Создание пользователей
+    teacher_1 = ensure_user(
+        db,
+        "teacher1",
+        "Иванов Иван Иванович",
+        "teacher123",
+        teacher_role.id
+    )
+
+    teacher_2 = ensure_user(
+        db,
+        "teacher2",
+        "Петров Пётр Петрович",
+        "teacher123",
+        teacher_role.id
+    )
+
+    student_1 = ensure_user(
+        db,
+        "student1",
+        "Сидоров Алексей",
+        "student123",
+        student_role.id,
+        group_1.id
+    )
+
+    student_2 = ensure_user(
+        db,
+        "student2",
+        "Смирнова Анна",
+        "student123",
+        student_role.id,
+        group_1.id
+    )
+
+    student_3 = ensure_user(
+        db,
+        "student3",
+        "Кузнецов Максим",
+        "student123",
+        student_role.id,
+        group_2.id
+    )
+
+    student_4 = ensure_user(
+        db,
+        "student4",
+        "Волкова Мария",
+        "student123",
+        student_role.id,
+        group_2.id
+    )
+
+    # 4. Создание дисциплин
+    programming = get_or_create(
+        db,
+        Discipline,
+        {"name": "Программирование"},
+        {
+            "description": "Основы программирования",
+            "teacher_id": teacher_1.id
+        }
+    )
+
+    databases = get_or_create(
+        db,
+        Discipline,
+        {"name": "Базы данных"},
+        {
+            "description": "Работа с базами данных",
+            "teacher_id": teacher_2.id
+        }
+    )
+
+    mathematics = get_or_create(
+        db,
+        Discipline,
+        {"name": "Математика"},
+        {
+            "description": "Математический анализ",
+            "teacher_id": teacher_1.id
+        }
+    )
+
+    # 5. Связываем группы и дисциплины
+    group_discipline_data = [
+        (group_1, programming),
+        (group_1, databases),
+        (group_1, mathematics),
+        (group_2, programming),
+        (group_2, databases)
+    ]
+
+    for group, discipline in group_discipline_data:
+        get_or_create(
+            db,
+            GroupDiscipline,
+            {
+                "group_id": group.id,
+                "discipline_id": discipline.id
+            }
+        )
+
+
+    # 6. Создание заданий
+    today = date.today()
+
+    task_1 = get_or_create(
+        db,
+        Task,
+        {
+            "discipline_id": programming.id,
+            "title": "Лабораторная работа №1"
+        },
+        {
+            "description": "Основы Python",
+            "deadline": datetime.combine(
+                today - timedelta(days=3),
+                time(23, 59)
+            ),
+            "display_order": 1
+        }
+    )
+
+    task_2 = get_or_create(
+        db,
+        Task,
+        {
+            "discipline_id": programming.id,
+            "title": "Лабораторная работа №2"
+        },
+        {
+            "description": "Работа со списками",
+            "deadline": datetime.combine(
+                today + timedelta(days=1),
+                time(23, 59)
+            ),
+            "display_order": 2
+        }
+    )
+
+    task_3 = get_or_create(
+        db,
+        Task,
+        {
+            "discipline_id": programming.id,
+            "title": "Курсовой проект"
+        },
+        {
+            "description": "Разработка небольшого приложения",
+            "deadline": datetime.combine(
+                today + timedelta(days=7),
+                time(23, 59)
+            ),
+            "display_order": 3
+        }
+    )
+
+    task_4 = get_or_create(
+        db,
+        Task,
+        {
+            "discipline_id": databases.id,
+            "title": "Лабораторная работа по SQL"
+        },
+        {
+            "description": "Основы SQL",
+            "deadline": datetime.combine(
+                today + timedelta(days=2),
+                time(23, 59)
+            ),
+            "display_order": 1
+        }
+    )
+
+
+    # 7. Создание отправленных работ
+    submission_1 = get_or_create(
+        db,
+        Submission,
+        {
+            "task_id": task_1.id,
+            "student_id": student_1.id
+        },
+        {
+            "file_name": "lab1.txt",
+            "file_path": "app/seed/files/lab1.txt",
+            "submitted_at": datetime.combine(
+                today - timedelta(days=4),
+                time(12, 0)
+            ),
+            "review_status": "reviewed"
+        }
+    )
+
+    submission_2 = get_or_create(
+        db,
+        Submission,
+        {
+            "task_id": task_1.id,
+            "student_id": student_2.id
+        },
+        {
+            "file_name": "lab1.txt",
+            "file_path": "app/seed/files/lab1.txt",
+            "submitted_at": datetime.combine(
+                today - timedelta(days=3),
+                time(15, 0)
+            ),
+            "review_status": "in_review"
+        }
+    )
+
+    submission_3 = get_or_create(
+        db,
+        Submission,
+        {
+            "task_id": task_2.id,
+            "student_id": student_3.id
+        },
+        {
+            "file_name": "lab2.txt",
+            "file_path": "app/seed/files/lab2.txt",
+            "submitted_at": datetime.now(),
+            "review_status": "revision_requested"
+        }
+    )
+
+
+    # 8. Оценки
+    get_or_create(
+        db,
+        Grade,
+        {"submission_id": submission_1.id},
+        {
+            "teacher_id": teacher_1.id,
+            "score": 90,
+            "comment": "Хорошая работа",
+            "graded_at": datetime.now()
+        }
+    )
+
+    get_or_create(
+        db,
+        Grade,
+        {"submission_id": submission_3.id},
+        {
+            "teacher_id": teacher_1.id,
+            "score": 45,
+            "comment": "Необходимо исправить ошибки",
+            "graded_at": datetime.now()
+        }
+    )
+
+
+    # 9. Занятия
+    lesson_1 = get_or_create(
+        db,
+        Lesson,
+        {
+            "discipline_id": programming.id,
+            "group_id": group_1.id,
+            "starts_at": datetime.combine(
+                today - timedelta(days=14),
+                time(10, 0)
+            )
+        },
+        {"topic": "Введение в Python"}
+    )
+
+    lesson_2 = get_or_create(
+        db,
+        Lesson,
+        {
+            "discipline_id": programming.id,
+            "group_id": group_1.id,
+            "starts_at": datetime.combine(
+                today - timedelta(days=7),
+                time(10, 0)
+            )
+        },
+        {"topic": "Типы данных"}
+    )
+
+    lesson_3 = get_or_create(
+        db,
+        Lesson,
+        {
+            "discipline_id": programming.id,
+            "group_id": group_1.id,
+            "starts_at": datetime.combine(
+                today + timedelta(days=3),
+                time(10, 0)
+            )
+        },
+        {"topic": "Работа со списками"}
+    )
+
+
+
+    # 10. Посещаемость
+    attendance_data = [
+        (lesson_1, student_1, "present"),
+        (lesson_1, student_2, "absent"),
+        (lesson_2, student_1, "present"),
+        (lesson_2, student_2, "present")
+    ]
+
+    for lesson, student, status in attendance_data:
+        get_or_create(
+            db,
+            Attendance,
+            {
+                "lesson_id": lesson.id,
+                "student_id": student.id
+            },
+            {"status": status}
+        )
+
+
+
+    # 11. Уведомления
+    notification_data = [
+        {
+            "user_id": student_1.id,
+            "code": "deadline_lab2",
+            "title": "Приближается срок сдачи",
+            "message": "Скоро заканчивается срок сдачи лабораторной №2.",
+            "is_read": False,
+            "created_at": datetime.now()
+        },
+        {
+            "user_id": student_2.id,
+            "code": "grade_lab1",
+            "title": "Работа проверена",
+            "message": "Преподаватель проверил вашу работу.",
+            "is_read": False,
+            "created_at": datetime.now()
+        },
+        {
+            "user_id": student_3.id,
+            "code": "revision_lab2",
+            "title": "Работу необходимо исправить",
+            "message": "Преподаватель оставил замечания.",
+            "is_read": False,
+            "created_at": datetime.now()
+        }
+    ]
+
+    for item in notification_data:
+        lookup = {
+            "user_id": item["user_id"],
+            "code": item["code"]
+        }
+
+        defaults = {
+            key: value
+            for key, value in item.items()
+            if key not in lookup
+        }
+
+        get_or_create(
+            db,
+            Notification,
+            lookup,
+            defaults
+        )
+
+
+
+    # 12. Настройки главной страницы
+    dashboard_data = [
+        (student_1, "disciplines", True, 1),
+        (student_1, "upcoming_tasks", True, 2),
+        (student_1, "grades", True, 3),
+        (student_1, "attendance", True, 4),
+
+        (student_2, "disciplines", True, 1),
+        (student_2, "upcoming_tasks", True, 2),
+        (student_2, "grades", False, 3),
+        (student_2, "attendance", True, 4)
+    ]
+
+    for user, block_key, visible, position in dashboard_data:
+        get_or_create(
+            db,
+            DashboardSetting,
+            {
+                "user_id": user.id,
+                "block_key": block_key
+            },
+            {
+                "is_visible": visible,
+                "position": position
+            }
+        )
+
+    print("Тестовые данные успешно подготовлены.")
+
+
+
+
+
+def clear_database(db):
+    """
+    Удаляет тестовые записи.
+
+    Таблицы удаляются в порядке,
+    учитывающем зависимости внешних ключей.
+    """
+
+    tables = [
+        DashboardSetting,
+        Notification,
+        Attendance,
+        Grade,
+        Submission,
+        Lesson,
+        Task,
+        GroupDiscipline,
+        Discipline,
+        User,
+        Group,
+        Role
+    ]
+
+    for model in tables:
+        db.execute(delete(model))
+
+    db.flush()
+
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Инициализация тестовой базы СДО"
+    )
+
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="Очистить тестовые данные перед заполнением"
+    )
+
+    args = parser.parse_args()
+
+    # Подготавливаем тестовые файлы
+    prepare_files()
+
+    # Открываем соединение с базой
+    with SessionLocal() as db:
+        try:
+            if args.reset:
+                print("Очистка тестовой базы...")
+                clear_database(db)
+
+            print("Заполнение тестовой базы...")
+
+            seed_data(db)
+
+            db.commit()
+
+            print("База успешно подготовлена!")
+
+        except Exception:
+            db.rollback()
+            raise
+
+
+if __name__ == "__main__":
+    main()
