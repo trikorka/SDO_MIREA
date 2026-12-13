@@ -20,7 +20,8 @@ from app.models import (
     Lesson,
     Attendance,
     Notification,
-    DashboardSetting
+    DashboardSetting,
+    Invitation,
 )
 
 config = context.config

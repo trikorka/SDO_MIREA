@@ -1,5 +1,7 @@
 
 import argparse
+import os
+import secrets
 from datetime import datetime, date, time, timedelta
 from pathlib import Path
 
@@ -19,7 +21,8 @@ from app.models import (
     Lesson,
     Attendance,
     Notification,
-    DashboardSetting
+    DashboardSetting,
+    Invitation,
 )
 
 
@@ -56,7 +59,7 @@ def ensure_user(
     db,
     username,
     full_name,
-    password,
+    password: str | None,
     role_id,
     group_id=None
 ):
@@ -70,6 +73,12 @@ def ensure_user(
     )
 
     if user is None:
+        if not password:
+            password = secrets.token_urlsafe(18)
+            print(
+                f"Создан тестовый аккаунт {username}. "
+                f"Временный пароль (сохраните его сейчас): {password}"
+            )
         user = User(
             username=username,
             full_name=full_name,
@@ -142,7 +151,7 @@ def seed_data(db):
         db,
         "teacher1",
         "Иванов Иван Иванович",
-        "teacher123",
+        os.getenv("SEED_TEACHER_PASSWORD"),
         teacher_role.id
     )
 
@@ -150,7 +159,7 @@ def seed_data(db):
         db,
         "teacher2",
         "Петров Пётр Петрович",
-        "teacher123",
+        os.getenv("SEED_TEACHER_PASSWORD"),
         teacher_role.id
     )
 
@@ -158,7 +167,7 @@ def seed_data(db):
         db,
         "student1",
         "Сидоров Алексей",
-        "student123",
+        os.getenv("SEED_STUDENT_PASSWORD"),
         student_role.id,
         group_1.id
     )
@@ -167,7 +176,7 @@ def seed_data(db):
         db,
         "student2",
         "Смирнова Анна",
-        "student123",
+        os.getenv("SEED_STUDENT_PASSWORD"),
         student_role.id,
         group_1.id
     )
@@ -176,7 +185,7 @@ def seed_data(db):
         db,
         "student3",
         "Кузнецов Максим",
-        "student123",
+        os.getenv("SEED_STUDENT_PASSWORD"),
         student_role.id,
         group_2.id
     )
@@ -185,7 +194,7 @@ def seed_data(db):
         db,
         "student4",
         "Волкова Мария",
-        "student123",
+        os.getenv("SEED_STUDENT_PASSWORD"),
         student_role.id,
         group_2.id
     )
@@ -549,6 +558,7 @@ def clear_database(db):
     """
 
     tables = [
+        Invitation,
         DashboardSetting,
         Notification,
         Attendance,
@@ -590,6 +600,16 @@ def main():
     with SessionLocal() as db:
         try:
             if args.reset:
+                existing_admin = db.scalar(
+                    select(User)
+                    .join(Role, User.role_id == Role.id)
+                    .where(Role.name == "admin")
+                )
+                if existing_admin is not None:
+                    raise RuntimeError(
+                        "Сброс отменён: в этой базе есть администратор. "
+                        "--reset удаляет все тестовые данные; используйте отдельную тестовую БД."
+                    )
                 print("Очистка тестовой базы...")
                 clear_database(db)
 

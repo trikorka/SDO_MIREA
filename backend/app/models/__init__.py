@@ -6,11 +6,14 @@ from app.models.models import (
     GroupDiscipline,
     Task,
     Submission,
+    SubmissionStatus,
     Grade,
     Lesson,
     Attendance,
+    AttendanceStatus,
     Notification,
-    DashboardSetting
+    DashboardSetting,
+    Invitation,
 )
 
 __all__ = [
@@ -21,9 +24,12 @@ __all__ = [
     "GroupDiscipline",
     "Task",
     "Submission",
+    "SubmissionStatus",
     "Grade",
     "Lesson",
     "Attendance",
+    "AttendanceStatus",
     "Notification",
-    "DashboardSetting"
+    "DashboardSetting",
+    "Invitation",
 ]

@@ -1,23 +1,44 @@
+import os
+from pathlib import Path
 
+from dotenv import load_dotenv
 from sqlalchemy import create_engine, event
-from sqlalchemy.engine import Engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, sessionmaker, Session
+from collections.abc import Generator
 
 
-DATABASE_URL = "sqlite:///./sdo_test.db"
+# Корневая папка backend
+BASE_DIR = Path(__file__).resolve().parents[2]
 
+# Загружаем настройки из backend/.env
+load_dotenv(BASE_DIR / ".env")
+
+# Путь к базе по умолчанию
+DEFAULT_DB_PATH = (
+    BASE_DIR / "sdo_test.db"
+).as_posix()
+
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    f"sqlite:///{DEFAULT_DB_PATH}"
+)
 
 engine = create_engine(
     DATABASE_URL,
     connect_args={"check_same_thread": False}
+    if DATABASE_URL.startswith("sqlite")
+    else {}
 )
 
 
-@event.listens_for(Engine, "connect")
-def enable_foreign_keys(dbapi_connection, connection_record):
-    cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.close()
+# Включаем поддержку внешних ключей SQLite
+if DATABASE_URL.startswith("sqlite"):
+
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 
 SessionLocal = sessionmaker(
@@ -30,3 +51,12 @@ SessionLocal = sessionmaker(
 
 class Base(DeclarativeBase):
     pass
+
+# Получение сессии базы данных для API-запросов
+def get_db() -> Generator[Session, None, None]:
+    db = SessionLocal()
+
+    try:
+        yield db
+    finally:
+        db.close()

@@ -1,9 +1,11 @@
 
+import enum
 from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Enum as SQLAlchemyEnum,
     Float,
     ForeignKey,
     Integer,
@@ -15,6 +17,18 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.connection import Base
 
+# Статусы проверки отправленных работ
+class SubmissionStatus(str, enum.Enum):
+    SUBMITTED = "submitted"
+    IN_REVIEW = "in_review"
+    REVIEWED = "reviewed"
+    REVISION_REQUESTED = "revision_requested"
+
+
+# Статусы посещаемости
+class AttendanceStatus(str, enum.Enum):
+    PRESENT = "present"
+    ABSENT = "absent"
 
 # 1. Роли пользователей
 class Role(Base):
@@ -46,15 +60,17 @@ class User(Base):
     )
     full_name: Mapped[str] = mapped_column(String(100))
     password_hash: Mapped[str] = mapped_column(String(255))
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     role_id: Mapped[int] = mapped_column(
-        ForeignKey("roles.id")
+    ForeignKey("roles.id"), index=True
     )
 
     group_id: Mapped[int | None] = mapped_column(
-        ForeignKey("groups.id"), nullable=True
+        ForeignKey("groups.id"),
+        nullable=True,
+        index=True
     )
-
 
 # 4. Учебные дисциплины
 class Discipline(Base):
@@ -69,7 +85,9 @@ class Discipline(Base):
     )
 
     teacher_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), nullable=True
+    ForeignKey("users.id"),
+    nullable=True,
+    index=True
     )
 
 
@@ -88,11 +106,22 @@ class GroupDiscipline(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     group_id: Mapped[int] = mapped_column(
-        ForeignKey("groups.id")
+        ForeignKey("groups.id"),
+        index=True
     )
 
     discipline_id: Mapped[int] = mapped_column(
-        ForeignKey("disciplines.id")
+    ForeignKey("disciplines.id"),
+    index=True
+    )
+
+    teacher_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "users.id",
+            name="fk_group_disciplines_teacher_id_users"
+        ),
+        nullable=True,
+        index=True
     )
 
 
@@ -103,13 +132,25 @@ class Task(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     discipline_id: Mapped[int] = mapped_column(
-        ForeignKey("disciplines.id")
+        ForeignKey("disciplines.id"),
+        index=True
     )
 
     title: Mapped[str] = mapped_column(String(150))
     description: Mapped[str] = mapped_column(Text)
 
-    deadline: Mapped[datetime] = mapped_column(DateTime)
+    deadline: Mapped[datetime] = mapped_column(
+        DateTime,
+        index=True
+    )
+
+    max_score: Mapped[float] = mapped_column(
+        Float,
+        nullable=False,
+        default=100.0,
+        server_default="100.0"
+    )
+
     display_order: Mapped[int] = mapped_column(Integer)
 
 
@@ -128,11 +169,13 @@ class Submission(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     task_id: Mapped[int] = mapped_column(
-        ForeignKey("tasks.id")
+        ForeignKey("tasks.id"),
+        index=True
     )
 
     student_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id")
+    ForeignKey("users.id"),
+    index=True
     )
 
     file_name: Mapped[str] = mapped_column(String(200))
@@ -140,9 +183,21 @@ class Submission(Base):
 
     submitted_at: Mapped[datetime] = mapped_column(DateTime)
 
-    review_status: Mapped[str] = mapped_column(
-        String(30), default="submitted"
-    )
+    review_status: Mapped[SubmissionStatus] = mapped_column(
+    SQLAlchemyEnum(
+        SubmissionStatus,
+        name="ck_submissions_review_status",
+        native_enum=False,
+        create_constraint=False,
+        length=30,
+        values_callable=lambda enum_cls: [
+            item.value for item in enum_cls
+        ],
+        validate_strings=True
+    ),
+    default=SubmissionStatus.SUBMITTED,
+    index=True
+)
 
 
 # 8. Оценки
@@ -157,7 +212,8 @@ class Grade(Base):
     )
 
     teacher_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id")
+    ForeignKey("users.id"),
+    index=True
     )
 
     score: Mapped[float] = mapped_column(Float)
@@ -169,20 +225,27 @@ class Grade(Base):
 
 
 # 9. Занятия
+# 9. Занятия
 class Lesson(Base):
     __tablename__ = "lessons"
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
     discipline_id: Mapped[int] = mapped_column(
-        ForeignKey("disciplines.id")
+        ForeignKey("disciplines.id"),
+        index=True
     )
 
     group_id: Mapped[int] = mapped_column(
-        ForeignKey("groups.id")
+        ForeignKey("groups.id"),
+        index=True
     )
 
-    starts_at: Mapped[datetime] = mapped_column(DateTime)
+    starts_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        index=True
+    )
+
     topic: Mapped[str] = mapped_column(String(200))
 
 
@@ -201,14 +264,28 @@ class Attendance(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     lesson_id: Mapped[int] = mapped_column(
-        ForeignKey("lessons.id")
+        ForeignKey("lessons.id"),
+        index=True
     )
 
     student_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id")
+    ForeignKey("users.id"),
+    index=True
     )
 
-    status: Mapped[str] = mapped_column(String(30))
+    status: Mapped[AttendanceStatus] = mapped_column(
+    SQLAlchemyEnum(
+        AttendanceStatus,
+        name="ck_attendance_status",
+        native_enum=False,
+        create_constraint=False,
+        length=30,
+        values_callable=lambda enum_cls: [
+            item.value for item in enum_cls
+        ],
+        validate_strings=True
+    )
+)
 
 
 # 11. Уведомления
@@ -226,7 +303,8 @@ class Notification(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id")
+    ForeignKey("users.id"),
+    index=True
     )
 
     code: Mapped[str] = mapped_column(String(80))
@@ -238,8 +316,11 @@ class Notification(Base):
     )
 
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.now
-    )
+    DateTime,
+    default=datetime.now,
+    index=True
+)
+
 
 
 # 12. Настройки главной страницы
@@ -267,3 +348,34 @@ class DashboardSetting(Base):
     )
 
     position: Mapped[int] = mapped_column(Integer)
+    settings_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
+
+
+# 13. Одноразовые приглашения для создания учётных записей
+def utc_now_naive() -> datetime:
+    # Храним UTC без tzinfo: SQLite возвращает DateTime без часового пояса.
+    from datetime import timezone
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+class Invitation(Base):
+    __tablename__ = "invitations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(50), index=True)
+    full_name: Mapped[str] = mapped_column(String(100))
+    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), index=True)
+    group_id: Mapped[int | None] = mapped_column(
+        ForeignKey("groups.id"), nullable=True, index=True
+    )
+    # Храним SHA-256-хеш токена, а не сам секрет приглашения.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_by_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utc_now_naive, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
