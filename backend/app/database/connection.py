@@ -23,6 +23,15 @@ DATABASE_URL = os.getenv(
     f"sqlite:///{DEFAULT_DB_PATH}"
 )
 
+# Относительные SQLite-пути привязываем к backend, независимо от cwd.
+if DATABASE_URL.startswith("sqlite:///"):
+    sqlite_path = DATABASE_URL.removeprefix("sqlite:///")
+    if sqlite_path not in ("", ":memory:"):
+        configured_path = Path(sqlite_path)
+        if not configured_path.is_absolute():
+            absolute_db_path = (BASE_DIR / configured_path).resolve()
+            DATABASE_URL = f"sqlite:///{absolute_db_path.as_posix()}"
+
 engine = create_engine(
     DATABASE_URL,
     connect_args={"check_same_thread": False}

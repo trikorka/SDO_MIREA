@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 class AttendanceMark(BaseModel):
     student_id: int = Field(gt=0)
-    status: Literal["present", "absent"]
+    status: Literal["present", "absent", "excused"]
 
 
 class AttendanceUpdate(BaseModel):

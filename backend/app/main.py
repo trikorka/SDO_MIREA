@@ -7,9 +7,13 @@ from app.routers import (
     auth,
     dashboard,
     disciplines,
+    events,
     group_disciplines,
     groups,
+    materials,
+    notifications,
     schedule,
+    search,
     student,
     submissions,
     task,
@@ -18,9 +22,9 @@ from app.routers import (
 )
 
 app = FastAPI(
-    title="University SDO",
-    description="Система дистанционного образования университета",
-    version="0.4.0",
+    title="University SDO (СДО МИРЭА)",
+    description="Система дистанционного образования университета — MVP API",
+    version="1.0.0",
 )
 
 app.include_router(auth.router)
@@ -35,6 +39,10 @@ app.include_router(dashboard.router)
 app.include_router(student.router)
 app.include_router(teacher.router)
 app.include_router(schedule.router)
+app.include_router(notifications.router)
+app.include_router(materials.router)
+app.include_router(events.router)
+app.include_router(search.router)
 
 
 @app.get("/")

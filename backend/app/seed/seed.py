@@ -23,6 +23,10 @@ from app.models import (
     Notification,
     DashboardSetting,
     Invitation,
+    AcademicEvent,
+    StudyMaterial,
+    SubmissionAttempt,
+    SubmissionComment,
 )
 
 
@@ -541,6 +545,101 @@ def seed_data(db):
                 "is_visible": visible,
                 "position": position
             }
+        )
+
+    # Учебные материалы
+    material_data = [
+        (
+            programming,
+            teacher_1,
+            "Методические указания к лабораторным работам",
+            "Требования к оформлению кода, отчёта и защите лабораторных работ по Python.",
+            "lab1.txt",
+            "app/seed/files/lab1.txt",
+            None,
+        ),
+        (
+            databases,
+            teacher_2,
+            "Справочник по SQL и нормализации БД",
+            "Примеры сложных запросов SELECT, JOIN, индексов и транзакций.",
+            "lab2.txt",
+            "app/seed/files/lab2.txt",
+            "https://www.postgresql.org/docs/current/",
+        ),
+    ]
+    for disc, author, m_title, m_desc, m_fname, m_fpath, m_url in material_data:
+        get_or_create(
+            db,
+            StudyMaterial,
+            {"discipline_id": disc.id, "title": m_title},
+            {
+                "uploaded_by_id": author.id,
+                "description": m_desc,
+                "file_name": m_fname,
+                "file_path": m_fpath,
+                "external_url": m_url,
+            },
+        )
+
+    # Учебные мероприятия
+    now = datetime.now()
+    events_data = [
+        (
+            "Консультация перед рубежным контролем",
+            "Разбор типовых задач по программированию и ответы на вопросы.",
+            "consultation",
+            now + timedelta(days=3, hours=2),
+            "Аудитория А-204 (кампус на Вернадского)",
+            programming.id,
+            group_1.id,
+        ),
+        (
+            "Дополнительный день пересдачи лабораторных",
+            "Приём долгов и работ, возвращённых на доработку.",
+            "retake",
+            now + timedelta(days=6, hours=4),
+            "Аудитория Г-312",
+            databases.id,
+            group_1.id,
+        ),
+        (
+            "Студенческая олимпиада МИРЭА по алгоритмам",
+            "Командный отборочный этап для студентов 1–3 курсов.",
+            "olympiad",
+            now + timedelta(days=10),
+            "Актовый зал / онлайн",
+            None,
+            None,
+        ),
+    ]
+    for e_title, e_desc, e_type, e_start, e_loc, e_disc, e_grp in events_data:
+        get_or_create(
+            db,
+            AcademicEvent,
+            {"title": e_title},
+            {
+                "description": e_desc,
+                "event_type": e_type,
+                "starts_at": e_start,
+                "location": e_loc,
+                "discipline_id": e_disc,
+                "group_id": e_grp,
+            },
+        )
+
+    # Убедимся, что у существующих отправок есть записи в истории попыток
+    for sub in db.scalars(select(Submission)).all():
+        get_or_create(
+            db,
+            SubmissionAttempt,
+            {"submission_id": sub.id, "attempt_number": sub.attempt_number or 1},
+            {
+                "text_answer": sub.text_answer,
+                "file_name": sub.file_name,
+                "file_path": sub.file_path,
+                "submitted_at": sub.submitted_at,
+            },
         )
 
     print("Тестовые данные успешно подготовлены.")

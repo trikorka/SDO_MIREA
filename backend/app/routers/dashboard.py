@@ -1,14 +1,14 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.auth.access import get_role_name
-from app.auth.dependencies import get_current_user, require_student
+from app.auth.dependencies import require_student
 from app.database.connection import get_db
 from app.models import (
+    AcademicEvent,
     Attendance,
     DashboardSetting,
     Discipline,
@@ -30,6 +30,7 @@ STUDENT_BLOCKS = {
     "grades": "Мои оценки",
     "attendance": "Посещаемость",
     "schedule": "Расписание",
+    "events": "Учебные мероприятия",
     "notifications": "Уведомления",
 }
 DEFAULT_SETTINGS = [
@@ -38,7 +39,8 @@ DEFAULT_SETTINGS = [
     ("grades", True, 3),
     ("attendance", True, 4),
     ("schedule", True, 5),
-    ("notifications", True, 6),
+    ("events", True, 6),
+    ("notifications", True, 7),
 ]
 
 
@@ -66,22 +68,31 @@ def get_or_create_settings(db: Session, user_id: int) -> list[DashboardSetting]:
     return sorted(existing.values(), key=lambda item: (item.position, item.block_key))
 
 
-def build_student_block_data(db: Session, user: User, block_key: str):
+def build_student_block_data(
+    db: Session, user: User, block_key: str, block_settings: dict | None = None
+):
     now = datetime.now()
+    block_settings = block_settings or {}
+
     if block_key == "disciplines":
-        rows = db.execute(
-            select(Discipline.id, Discipline.name, Discipline.description)
-            .join(GroupDiscipline, GroupDiscipline.discipline_id == Discipline.id)
-            .where(GroupDiscipline.group_id == user.group_id)
-            .order_by(Discipline.name)
-        ).all() if user.group_id is not None else []
+        rows = (
+            db.execute(
+                select(Discipline.id, Discipline.name, Discipline.description)
+                .join(GroupDiscipline, GroupDiscipline.discipline_id == Discipline.id)
+                .where(GroupDiscipline.group_id == user.group_id)
+                .order_by(Discipline.name)
+            ).all()
+            if user.group_id is not None
+            else []
+        )
         return [
             {"id": row.id, "name": row.name, "description": row.description}
             for row in rows
         ]
 
     if block_key == "upcoming_tasks":
-        rows = db.execute(
+        period_days = block_settings.get("period_days")
+        stmt = (
             select(Task, Discipline.name)
             .join(Discipline, Discipline.id == Task.discipline_id)
             .join(GroupDiscipline, GroupDiscipline.discipline_id == Task.discipline_id)
@@ -89,25 +100,36 @@ def build_student_block_data(db: Session, user: User, block_key: str):
                 GroupDiscipline.group_id == user.group_id,
                 Task.deadline >= now,
             )
-            .order_by(Task.deadline, Task.display_order)
-            .limit(10)
-        ).all() if user.group_id is not None else []
+        )
+        if isinstance(period_days, int) and 1 <= period_days <= 365:
+            stmt = stmt.where(Task.deadline <= now + timedelta(days=period_days))
+        rows = (
+            db.execute(stmt.order_by(Task.deadline, Task.display_order).limit(10)).all()
+            if user.group_id is not None
+            else []
+        )
         items = []
         for task, name in rows:
-            submission = db.scalar(select(Submission).where(
-                Submission.task_id == task.id,
-                Submission.student_id == user.id,
-            ))
-            items.append({
-                "id": task.id,
-                "discipline_id": task.discipline_id,
-                "discipline_name": name,
-                "title": task.title,
-                "deadline": task.deadline,
-                "max_score": task.max_score,
-                "submission_status": submission.review_status.value if submission else None,
-                "url": f"/tasks/{task.id}",
-            })
+            submission = db.scalar(
+                select(Submission).where(
+                    Submission.task_id == task.id,
+                    Submission.student_id == user.id,
+                )
+            )
+            items.append(
+                {
+                    "id": task.id,
+                    "discipline_id": task.discipline_id,
+                    "discipline_name": name,
+                    "title": task.title,
+                    "deadline": task.deadline,
+                    "max_score": task.max_score,
+                    "submission_status": submission.review_status.value
+                    if submission
+                    else None,
+                    "url": f"/tasks/{task.id}",
+                }
+            )
         return items
 
     if block_key == "grades":
@@ -133,28 +155,41 @@ def build_student_block_data(db: Session, user: User, block_key: str):
         ]
 
     if block_key == "attendance":
-        rows = db.execute(
-            select(Attendance.status)
-            .join(Lesson, Lesson.id == Attendance.lesson_id)
-            .where(Lesson.group_id == user.group_id, Attendance.student_id == user.id)
-        ).all() if user.group_id is not None else []
+        rows = (
+            db.execute(
+                select(Attendance.status)
+                .join(Lesson, Lesson.id == Attendance.lesson_id)
+                .where(
+                    Lesson.group_id == user.group_id, Attendance.student_id == user.id
+                )
+            ).all()
+            if user.group_id is not None
+            else []
+        )
         total = len(rows)
         present = sum(1 for row in rows if row.status.value == "present")
+        excused = sum(1 for row in rows if row.status.value == "excused")
+        absent = sum(1 for row in rows if row.status.value == "absent")
         return {
             "total_lessons": total,
             "present": present,
-            "absent": total - present,
-            "percent": round(present / total * 100, 1) if total else 0,
+            "excused": excused,
+            "absent": absent,
+            "percent": round((present + excused) / total * 100, 1) if total else 0,
         }
 
     if block_key == "schedule":
-        rows = db.execute(
-            select(Lesson, Discipline.name)
-            .join(Discipline, Discipline.id == Lesson.discipline_id)
-            .where(Lesson.group_id == user.group_id, Lesson.starts_at >= now)
-            .order_by(Lesson.starts_at)
-            .limit(5)
-        ).all() if user.group_id is not None else []
+        rows = (
+            db.execute(
+                select(Lesson, Discipline.name)
+                .join(Discipline, Discipline.id == Lesson.discipline_id)
+                .where(Lesson.group_id == user.group_id, Lesson.starts_at >= now)
+                .order_by(Lesson.starts_at)
+                .limit(5)
+            ).all()
+            if user.group_id is not None
+            else []
+        )
         return [
             {
                 "id": lesson.id,
@@ -164,6 +199,35 @@ def build_student_block_data(db: Session, user: User, block_key: str):
                 "group_id": lesson.group_id,
             }
             for lesson, discipline_name in rows
+        ]
+
+    if block_key == "events":
+        stmt = (
+            select(AcademicEvent, Discipline.name)
+            .outerjoin(Discipline, Discipline.id == AcademicEvent.discipline_id)
+            .where(AcademicEvent.starts_at >= now)
+        )
+        if user.group_id is not None:
+            stmt = stmt.where(
+                or_(
+                    AcademicEvent.group_id.is_(None),
+                    AcademicEvent.group_id == user.group_id,
+                )
+            )
+        else:
+            stmt = stmt.where(AcademicEvent.group_id.is_(None))
+        rows = db.execute(stmt.order_by(AcademicEvent.starts_at.asc()).limit(6)).all()
+        return [
+            {
+                "id": ev.id,
+                "title": ev.title,
+                "description": ev.description,
+                "event_type": ev.event_type,
+                "starts_at": ev.starts_at,
+                "location": ev.location,
+                "discipline_name": disc_name,
+            }
+            for ev, disc_name in rows
         ]
 
     if block_key == "notifications":
@@ -195,15 +259,21 @@ def get_student_dashboard(
     settings = get_or_create_settings(db, current_user.id)
     blocks = []
     for setting in settings:
-        blocks.append({
-            "block_key": setting.block_key,
-            "title": STUDENT_BLOCKS.get(setting.block_key, setting.block_key),
-            "is_visible": setting.is_visible,
-            "position": setting.position,
-            "settings": json.loads(setting.settings_json or "{}"),
-            "data": build_student_block_data(db, current_user, setting.block_key)
-            if setting.is_visible else None,
-        })
+        parsed_settings = json.loads(setting.settings_json or "{}")
+        blocks.append(
+            {
+                "block_key": setting.block_key,
+                "title": STUDENT_BLOCKS.get(setting.block_key, setting.block_key),
+                "is_visible": setting.is_visible,
+                "position": setting.position,
+                "settings": parsed_settings,
+                "data": build_student_block_data(
+                    db, current_user, setting.block_key, parsed_settings
+                )
+                if setting.is_visible
+                else None,
+            }
+        )
     return {
         "user": {
             "id": current_user.id,
@@ -241,20 +311,25 @@ def update_dashboard_settings(
 ):
     submitted = {item.block_key: item for item in data.blocks}
     if len(submitted) != len(data.blocks):
-        raise HTTPException(status_code=422, detail="Один и тот же блок указан несколько раз")
+        raise HTTPException(
+            status_code=422, detail="Один и тот же блок указан несколько раз"
+        )
     unknown = set(submitted) - set(STUDENT_BLOCKS)
     if unknown:
-        raise HTTPException(status_code=422, detail=f"Неизвестные блоки: {', '.join(sorted(unknown))}")
+        raise HTTPException(
+            status_code=422, detail=f"Неизвестные блоки: {', '.join(sorted(unknown))}"
+        )
     visible_positions = [item.position for item in data.blocks if item.is_visible]
     if len(visible_positions) != len(set(visible_positions)):
-        raise HTTPException(status_code=422, detail="Порядок видимых блоков не должен повторяться")
+        raise HTTPException(
+            status_code=422, detail="Порядок видимых блоков не должен повторяться"
+        )
 
     settings = get_or_create_settings(db, current_user.id)
     by_key = {item.block_key: item for item in settings}
     for key, setting in by_key.items():
         update = submitted.get(key)
         if update is None:
-            # Отсутствие блока в новом составе скрывает его, но не удаляет данные.
             setting.is_visible = False
         else:
             setting.is_visible = update.is_visible
@@ -269,5 +344,7 @@ def update_dashboard_settings(
             "position": item.position,
             "settings": json.loads(item.settings_json or "{}"),
         }
-        for item in sorted(by_key.values(), key=lambda value: (value.position, value.block_key))
+        for item in sorted(
+            by_key.values(), key=lambda value: (value.position, value.block_key)
+        )
     ]

@@ -2,7 +2,10 @@
 import sqlite3
 from pathlib import Path
 
-db_path = Path("sdo_test.db")
+
+BASE_DIR = Path(__file__).resolve().parent
+
+db_path = BASE_DIR / "sdo_test.db"
 
 if not db_path.exists():
     print("ОШИБКА: файл базы данных не найден!")

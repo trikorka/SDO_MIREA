@@ -1,7 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -9,7 +9,15 @@ from sqlalchemy.orm import Session
 from app.auth.access import can_access_discipline, get_accessible_task, get_role_name
 from app.auth.dependencies import get_current_user, require_admin, require_student
 from app.database.connection import get_db
-from app.models import Discipline, GroupDiscipline, Submission, SubmissionStatus, Task, User
+from app.models import (
+    Discipline,
+    GroupDiscipline,
+    Submission,
+    SubmissionAttempt,
+    SubmissionStatus,
+    Task,
+    User,
+)
 from app.schemas.task import (
     SubmissionCreated,
     TaskCreate,
@@ -17,17 +25,22 @@ from app.schemas.task import (
     TaskUpdate,
 )
 from app.services.files import read_and_validate_upload, store_upload
+from app.services.notifications import notify_discipline_teachers
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
 
 def serialize_task(db: Session, task: Task, discipline_name: str, user: User) -> dict:
-    submission = db.scalar(
-        select(Submission).where(
-            Submission.task_id == task.id,
-            Submission.student_id == user.id,
+    submission = (
+        db.scalar(
+            select(Submission).where(
+                Submission.task_id == task.id,
+                Submission.student_id == user.id,
+            )
         )
-    ) if get_role_name(db, user) == "student" else None
+        if get_role_name(db, user) == "student"
+        else None
+    )
     return {
         "id": task.id,
         "discipline_id": task.discipline_id,
@@ -49,19 +62,22 @@ def list_tasks(
     current_user: User = Depends(get_current_user),
 ):
     role_name = get_role_name(db, current_user)
-    stmt = select(Task, Discipline.name).join(Discipline, Discipline.id == Task.discipline_id)
+    stmt = select(Task, Discipline.name).join(
+        Discipline, Discipline.id == Task.discipline_id
+    )
 
     if role_name == "student":
         if current_user.group_id is None:
             return []
-        stmt = (
-            stmt.join(GroupDiscipline, GroupDiscipline.discipline_id == Task.discipline_id)
-            .where(GroupDiscipline.group_id == current_user.group_id)
-        )
+        stmt = stmt.join(
+            GroupDiscipline, GroupDiscipline.discipline_id == Task.discipline_id
+        ).where(GroupDiscipline.group_id == current_user.group_id)
     elif role_name == "teacher":
-        stmt = (
-            stmt.join(GroupDiscipline, GroupDiscipline.discipline_id == Task.discipline_id)
-            .where(func.coalesce(GroupDiscipline.teacher_id, Discipline.teacher_id) == current_user.id)
+        stmt = stmt.join(
+            GroupDiscipline, GroupDiscipline.discipline_id == Task.discipline_id
+        ).where(
+            func.coalesce(GroupDiscipline.teacher_id, Discipline.teacher_id)
+            == current_user.id
         )
 
     if discipline_id is not None:
@@ -72,7 +88,10 @@ def list_tasks(
     rows = db.execute(
         stmt.distinct().order_by(Task.deadline, Task.display_order, Task.id)
     ).all()
-    return [serialize_task(db, task, discipline_name, current_user) for task, discipline_name in rows]
+    return [
+        serialize_task(db, task, discipline_name, current_user)
+        for task, discipline_name in rows
+    ]
 
 
 @router.get("/{task_id}", response_model=TaskRead)
@@ -93,7 +112,8 @@ def read_task(
 )
 async def submit_task(
     task_id: int,
-    file: UploadFile = File(...),
+    file: UploadFile | None = File(None),
+    text_answer: str | None = Form(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_student),
 ):
@@ -104,37 +124,88 @@ async def submit_task(
             Submission.student_id == current_user.id,
         )
     )
-    if existing is not None:
+    if existing is not None and existing.review_status != SubmissionStatus.REVISION_REQUESTED:
         raise HTTPException(
             status_code=409,
             detail="Работа по этому заданию уже отправлена. Повторный запрос не создал дубликат.",
         )
 
-    display_name, content = await read_and_validate_upload(file)
-    extension = Path(display_name).suffix.lower()
-    absolute_path, stored_path = store_upload(content, extension)
-    submission = Submission(
-        task_id=task.id,
-        student_id=current_user.id,
-        file_name=display_name,
-        file_path=stored_path,
-        submitted_at=datetime.utcnow(),
-        review_status=SubmissionStatus.SUBMITTED,
-    )
-    db.add(submission)
+    clean_text = text_answer.strip() if text_answer and text_answer.strip() else None
+    has_file = file is not None and bool(file.filename)
+    if not has_file and not clean_text:
+        raise HTTPException(
+            status_code=422,
+            detail="Добавьте текстовый ответ или прикрепите файл для отправки работы.",
+        )
+
+    display_name = None
+    stored_path = None
+    absolute_path = None
+    if has_file and file is not None:
+        display_name, content = await read_and_validate_upload(file)
+        extension = Path(display_name).suffix.lower()
+        absolute_path, stored_path = store_upload(content, extension)
+
+    now = datetime.utcnow()
+    is_resubmission = existing is not None
+    if existing is None:
+        submission = Submission(
+            task_id=task.id,
+            student_id=current_user.id,
+            file_name=display_name,
+            file_path=stored_path,
+            text_answer=clean_text,
+            attempt_number=1,
+            submitted_at=now,
+            review_status=SubmissionStatus.SUBMITTED,
+        )
+        db.add(submission)
+    else:
+        existing.attempt_number = (existing.attempt_number or 1) + 1
+        existing.file_name = display_name
+        existing.file_path = stored_path
+        existing.text_answer = clean_text
+        existing.submitted_at = now
+        existing.review_status = SubmissionStatus.SUBMITTED
+        submission = existing
+
     try:
+        db.flush()
+        attempt = SubmissionAttempt(
+            submission_id=submission.id,
+            attempt_number=submission.attempt_number,
+            text_answer=clean_text,
+            file_name=display_name,
+            file_path=stored_path,
+            submitted_at=now,
+        )
+        db.add(attempt)
+        action_label = (
+            f"Повторная отправка (попытка №{submission.attempt_number})"
+            if is_resubmission
+            else "Новая работа на проверку"
+        )
+        notify_discipline_teachers(
+            db,
+            current_user.group_id,
+            task.discipline_id,
+            title=action_label,
+            message=f"Студент {current_user.full_name} отправил работу по заданию «{task.title}».",
+        )
         db.commit()
         db.refresh(submission)
     except IntegrityError:
         db.rollback()
-        absolute_path.unlink(missing_ok=True)
+        if absolute_path is not None:
+            absolute_path.unlink(missing_ok=True)
         raise HTTPException(
             status_code=409,
             detail="Работа уже была отправлена. Существующая отправка сохранена.",
         )
     except Exception:
         db.rollback()
-        absolute_path.unlink(missing_ok=True)
+        if absolute_path is not None:
+            absolute_path.unlink(missing_ok=True)
         raise
 
     return {
@@ -142,10 +213,16 @@ async def submit_task(
         "task_id": submission.task_id,
         "student_id": submission.student_id,
         "file_name": submission.file_name,
+        "text_answer": submission.text_answer,
+        "attempt_number": submission.attempt_number,
         "submitted_at": submission.submitted_at,
         "review_status": submission.review_status.value,
-        "file_url": f"/submissions/{submission.id}/file",
-        "message": "Работа успешно отправлена",
+        "file_url": f"/submissions/{submission.id}/file" if submission.file_path else None,
+        "message": (
+            f"Работа повторно отправлена (попытка №{submission.attempt_number})"
+            if is_resubmission
+            else "Работа успешно отправлена"
+        ),
     }
 
 
@@ -189,15 +266,29 @@ def update_task(
     changes = data.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="Не переданы данные для изменения")
-    required_fields = {"discipline_id", "title", "description", "deadline", "max_score", "display_order"}
+    required_fields = {
+        "discipline_id",
+        "title",
+        "description",
+        "deadline",
+        "max_score",
+        "display_order",
+    }
     if any(key in changes and changes[key] is None for key in required_fields):
-        raise HTTPException(status_code=422, detail="Обязательные поля задания не могут быть null")
-    if "discipline_id" in changes and db.get(Discipline, changes["discipline_id"]) is None:
+        raise HTTPException(
+            status_code=422, detail="Обязательные поля задания не могут быть null"
+        )
+    if (
+        "discipline_id" in changes
+        and db.get(Discipline, changes["discipline_id"]) is None
+    ):
         raise HTTPException(status_code=404, detail="Дисциплина не найдена")
     if "title" in changes:
         changes["title"] = changes["title"].strip()
         if not changes["title"]:
-            raise HTTPException(status_code=422, detail="Название задания не может быть пустым")
+            raise HTTPException(
+                status_code=422, detail="Название задания не может быть пустым"
+            )
     for key, value in changes.items():
         setattr(task, key, value)
     db.commit()
@@ -231,5 +322,8 @@ def delete_task(
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Нельзя удалить задание: уже существуют отправленные работы")
+        raise HTTPException(
+            status_code=409,
+            detail="Нельзя удалить задание: уже существуют отправленные работы",
+        )
     return None

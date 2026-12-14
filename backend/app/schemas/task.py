@@ -41,18 +41,22 @@ class SubmissionRead(BaseModel):
     task_id: int
     student_id: int
     student_name: str
-    file_name: str
+    file_name: str | None = None
+    text_answer: str | None = None
+    attempt_number: int = 1
     submitted_at: datetime
     review_status: str
-    file_url: str
+    file_url: str | None = None
 
 
 class SubmissionCreated(BaseModel):
     id: int
     task_id: int
     student_id: int
-    file_name: str
+    file_name: str | None = None
+    text_answer: str | None = None
+    attempt_number: int = 1
     submitted_at: datetime
     review_status: str
-    file_url: str
+    file_url: str | None = None
     message: str
