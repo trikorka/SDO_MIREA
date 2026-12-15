@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.auth.dependencies import get_current_user
 from app.auth.security import create_access_token, hash_password, verify_password
 from app.database.connection import get_db
-from app.models import Invitation, Role, User
+from app.models import Invitation, Role, User, Group
 from app.schemas.auth import (
     AcceptInvitationRequest,
     CurrentUserRead,
@@ -26,13 +26,15 @@ def utc_now_naive() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def serialize_current_user(user: User, role_name: str) -> dict:
+def serialize_current_user(user: User, role_name: str, db: Session) -> dict:
+    group = db.get(Group, user.group_id) if user.group_id else None
     return {
         "id": user.id,
         "username": user.username,
         "full_name": user.full_name,
         "role_name": role_name,
         "group_id": user.group_id,
+        "group_name": group.name if group else None,
     }
 
 
@@ -112,7 +114,7 @@ def accept_invitation(
         db.rollback()
         raise HTTPException(status_code=409, detail="Не удалось создать пользователя: логин уже занят")
 
-    return serialize_current_user(user, role.name)
+    return serialize_current_user(user, role.name, db)
 
 
 @router.get("/me", response_model=CurrentUserRead)
@@ -123,7 +125,7 @@ def read_current_user(
     role = db.get(Role, current_user.role_id)
     if role is None:
         raise HTTPException(status_code=403, detail="Роль пользователя не найдена")
-    return serialize_current_user(current_user, role.name)
+    return serialize_current_user(current_user, role.name, db)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

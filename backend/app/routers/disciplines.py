@@ -64,7 +64,7 @@ def create_discipline(
         from app.auth.access import get_role_name
         if get_role_name(db, teacher) != "teacher":
             raise HTTPException(status_code=422, detail="Пользователь не является преподавателем")
-    discipline = Discipline(name=name, description=data.description, teacher_id=data.teacher_id)
+    discipline = Discipline(**{**data.model_dump(), "name": name})
     db.add(discipline)
     try:
         db.commit()

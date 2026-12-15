@@ -154,6 +154,7 @@ export const api = {
       description?: string | null;
       event_type: AcademicEvent["event_type"];
       starts_at: string;
+      ends_at?: string | null;
       location?: string | null;
       discipline_id?: number | null;
       group_id?: number | null;
@@ -208,9 +209,10 @@ export const api = {
     tasks: (disciplineId?: number) =>
       request<Task[]>(`/tasks/${queryString({ discipline_id: disciplineId })}`),
     task: (id: number) => request<Task>(`/tasks/${id}`),
-    submitTask: (id: number, payload: { file?: File | null; textAnswer?: string }) => {
+    submitTask: (id: number, payload: { files?: File[]; file?: File | null; textAnswer?: string }) => {
       const body = new FormData();
       if (payload.file) body.append("file", payload.file);
+      for (const file of payload.files ?? []) body.append("files", file);
       if (payload.textAnswer && payload.textAnswer.trim()) {
         body.append("text_answer", payload.textAnswer.trim());
       }
@@ -225,7 +227,10 @@ export const api = {
   schedule: (params: { date_from?: string; date_to?: string } = {}) =>
     request<ScheduleItem[]>(`/schedule/${queryString(params)}`),
 
+  qr: {issue: (lessonId:number)=>request<{image:string;expires_in:number;url:string}>(`/attendance/qr/lessons/${lessonId}`,{method:"POST",body:JSON.stringify({origin:location.origin})}),redeem:(token:string)=>request<{lesson_id:number;status:string;already_marked:boolean}>("/attendance/qr/redeem",{method:"POST",body:JSON.stringify({token})})},
   teacher: {
+    settings: () => request<DashboardSetting[]>("/dashboard/teacher/settings"),
+    updateSettings: (blocks: DashboardSetting[]) => request<DashboardSetting[]>("/dashboard/teacher/settings", {method:"PUT",body:JSON.stringify({blocks})}),
     disciplines: () => request<TeacherDisciplineAssignment[]>("/teacher/disciplines"),
     discipline: (id: number) => request<TeacherDisciplineDetail>(`/teacher/disciplines/${id}`),
     disciplineMatrix: (id: number, groupId?: number) =>
@@ -251,6 +256,8 @@ export const api = {
         method: "PUT",
         body: JSON.stringify({ records }),
       }),
+    patchAttendance: (lessonId: number, records: Array<{ student_id: number; status: AttendanceValue }>) =>
+      request<{ lesson_id: number; saved_count: number }>(`/teacher/lessons/${lessonId}/attendance`, {method:"PATCH", body:JSON.stringify({records})}),
     groupJournal: (groupId: number, disciplineId?: number) =>
       request<GroupJournal>(`/teacher/groups/${groupId}/journal${queryString({ discipline_id: disciplineId })}`),
   },

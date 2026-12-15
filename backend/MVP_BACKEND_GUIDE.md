@@ -36,7 +36,7 @@ Logout revokes all access tokens issued to this user, not just the token used fo
 - `GET /submissions/{submission_id}/file` — own file download.
 - `GET /schedule/` — schedule for the student's group.
 - `GET /student/disciplines` — subject list and summaries.
-- `GET /student/disciplines/{discipline_id}` — scores, tasks, attendance summary and attendance history.
+- `GET /student/disciplines/{discipline_id}` — scores, tasks, personal attendance summary and read-only group attendance matrix, scoped to the student’s own group and accessible discipline.
 
 Accepted upload extensions are TXT, PDF, DOC, DOCX, PY, ZIP and XLSX. The default maximum size is 10 MB. The backend validates extension, size and basic file signature/encoding. Duplicate submissions for the same task return HTTP 409 and do not replace the first file.
 

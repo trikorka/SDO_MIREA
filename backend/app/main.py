@@ -4,6 +4,7 @@ from sqlalchemy import text
 from app.database.connection import engine
 from app.routers import (
     admin,
+    attendance_qr,
     auth,
     dashboard,
     disciplines,
@@ -28,6 +29,7 @@ app = FastAPI(
 )
 
 app.include_router(auth.router)
+app.include_router(attendance_qr.router)
 app.include_router(admin.router)
 app.include_router(users.router)
 app.include_router(groups.router)

@@ -56,14 +56,18 @@ export function formatDayMonthTile(value: string | null | undefined): { day: str
 }
 
 export function formatFullRussianDate(date: Date = new Date()) {
-  const raw = new Intl.DateTimeFormat("ru-RU", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(date);
-  return raw.charAt(0).toLocaleUpperCase("ru-RU") + raw.slice(1);
+  return `${formatDate(date.toISOString())}, ${new Intl.DateTimeFormat("ru-RU", {weekday:"long"}).format(date)}`;
 }
+
+export function pluralRu(n:number, one:string, few:string, many:string) {
+  const mod=Math.abs(n)%100, last=mod%10;
+  return mod>=11&&mod<=14?many:last===1?one:last>=2&&last<=4?few:many;
+}
+export function quantity(n:number, one:string, few:string, many:string) { return `${n} ${pluralRu(n,one,few,many)}`; }
+export function todayOnly(value:string) {return new Date(value).toDateString()===new Date().toDateString()}
+export function lessonTone(type?:string|null) {return type==="ПР"?"success":type==="ЛР"?"violet":"info";}
+export function notificationTime(value:string) {const yesterday=new Date(); yesterday.setDate(yesterday.getDate()-1);return todayOnly(value)?formatTime(value):new Date(value).toDateString()===yesterday.toDateString()?"Вчера":formatShortDate(value);}
+export function taskTitle(value:string) {return value.replace(/№\s*(?=\d)/g,"№ ");}
 
 export function formatShortFio(fullName: string) {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
@@ -110,9 +114,9 @@ export function getRoleLabel(role: string) {
 
 export function getReviewLabel(status: string | null | undefined) {
   const labels: Record<string, string> = {
-    submitted: "Отправлена",
+    submitted: "На проверке",
     in_review: "На проверке",
-    reviewed: "Проверена",
+    reviewed: "Оценено",
     revision_requested: "На доработку",
   };
   return status ? labels[status] ?? status : "Не сдано";
@@ -151,11 +155,18 @@ export function getAttendanceRate(present: number, total: number) {
 }
 
 export function getDeadlineCountdown(iso: string) {
-  const diffMs = new Date(iso).getTime() - Date.now();
-  const hours = Math.round(diffMs / 3_600_000);
-  if (hours < 0) return { label: "Просрочено", tone: "danger" as const };
-  if (hours < 24) return { label: `Через ${Math.max(1, hours)} ч`, tone: "warning" as const };
-  const days = Math.ceil(hours / 24);
-  if (days <= 3) return { label: `Через ${days} дн.`, tone: "warning" as const };
-  return { label: formatShortDate(iso), tone: "neutral" as const };
+  const time=new Date(iso).getTime();
+  if(!Number.isFinite(time))return {label:"—",tone:"neutral" as const};
+  if(time<Date.now())return {label:"Просрочено",tone:"danger" as const};
+  return todayOnly(iso)?{label:formatTime(iso),tone:"warning" as const}:{label:formatShortDate(iso),tone:"neutral" as const};
+}
+
+export function compactRoom(room?: string | null) {
+  return (room ?? "").trim().replace(/^(?:аудитория\s+|ауд(?:\.\s*|\s+))(?:№\s*)?/iu, "");
+}
+
+export function matchesSearch(text: string, query: string) {
+  const normalize = (value: string) => value.replaceAll("№", " ").normalize("NFKC").toLocaleLowerCase("ru-RU").replaceAll("ё", "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const normalized = normalize(text);
+  return normalize(query).split(" ").every(part => normalized.includes(part));
 }

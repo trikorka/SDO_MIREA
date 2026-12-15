@@ -1,3 +1,4 @@
+from app.services.figma_data import lesson_meta, discipline_meta, attachments, task_meta, brs_summary
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -98,6 +99,8 @@ def submission_card(row, db: Session | None = None) -> dict:
         "student_id": student.id,
         "student_name": student.full_name,
         "file_name": submission.file_name,
+        "attachments": attachments(db, submission) if db is not None else [],
+        **discipline_meta(discipline),
         "file_url": f"/submissions/{submission.id}/file" if submission.file_path else None,
         "text_answer": submission.text_answer,
         "attempt_number": submission.attempt_number or 1,
@@ -179,15 +182,24 @@ def _compute_group_discipline_stats(
                 att_by_student_present.get(a.student_id, 0) + 1
             )
 
+    discipline = db.get(Discipline, discipline_id)
+    sub_map = {(s.student_id,s.task_id):s for s in submissions}
     total_brs_list = []
+    max_brs = None
+    threshold = None
     below_threshold = 0
     for sid in student_ids:
-        tk = scores_by_student.get(sid, 0.0)
         st_tot = att_by_student_total.get(sid, 0)
-        att_pts = round(att_by_student_present.get(sid, 0) / st_tot * 20, 1) if st_tot else 0.0
-        brs = round(tk + att_pts, 1)
-        total_brs_list.append(brs)
-        if brs < 40:
+        st_pct = att_by_student_present.get(sid, 0) / st_tot * 100 if st_tot else 0
+        student_tasks = []
+        for task in tasks:
+            sub = sub_map.get((sid, task.id))
+            student_tasks.append({"category":task.category,"score":grade_by_sub.get(sub.id,0) if sub else 0,"max_score":task.max_score})
+        brs = brs_summary(discipline, student_tasks, {"percent":st_pct})
+        max_brs = brs["max_score"]
+        threshold = brs["threshold"]
+        total_brs_list.append(brs["score"])
+        if threshold is not None and brs["score"] < threshold:
             below_threshold += 1
 
     avg_score = round(sum(total_brs_list) / len(total_brs_list), 1) if total_brs_list else 0.0
@@ -198,7 +210,9 @@ def _compute_group_discipline_stats(
         "student_count": len(students),
         "avg_score": avg_score,
         "attendance_percent": att_percent,
-        "below_threshold_count": below_threshold,
+        "below_threshold_count": below_threshold if threshold is not None else None,
+        "brs_max": max_brs,
+        "brs_threshold": threshold,
         "pending_count": pending_count,
     }
 
@@ -223,6 +237,8 @@ def list_teacher_disciplines(
             "discipline_id": discipline.id,
             "discipline_name": discipline.name,
             "discipline_description": discipline.description,
+            "student_count": db.scalar(select(func.count(User.id)).where(User.group_id == group.id, User.role_id == db.scalar(select(Role.id).where(Role.name == "student")))) or 0,
+            **discipline_meta(discipline),
             "group_id": group.id,
             "group_name": group.name,
         }
@@ -323,6 +339,7 @@ def get_teacher_discipline_detail(
             "id": discipline.id,
             "name": discipline.name,
             "description": discipline.description,
+            **discipline_meta(discipline),
         },
         "groups": group_summaries,
         "student_count": total_students,
@@ -347,6 +364,7 @@ def get_teacher_discipline_detail(
                 "discipline_id": mat.discipline_id,
                 "discipline_name": discipline.name,
                 "title": mat.title,
+            "category": mat.category,
                 "description": mat.description,
                 "file_name": mat.file_name,
                 "file_url": f"/materials/{mat.id}/file" if mat.file_path else None,
@@ -405,7 +423,7 @@ def get_teacher_discipline_matrix(
         .order_by(Task.display_order, Task.deadline)
     ).all()
     task_ids = [t.id for t in tasks]
-    tk_max = sum(float(t.max_score) for t in tasks)
+    tk_max = sum(float(t.max_score) for t in tasks if t.category == "current")
 
     lessons = db.scalars(
         select(Lesson)
@@ -474,7 +492,7 @@ def get_teacher_discipline_matrix(
                 reviewed_count += 1
             elif st in {"submitted", "in_review"}:
                 pending_count += 1
-            if grade is not None:
+            if grade is not None and task.category == "current":
                 tk_score += float(grade.score)
             grades_by_task[str(task.id)] = {
                 "submission_id": sub.id if sub else None,
@@ -498,8 +516,9 @@ def get_teacher_discipline_matrix(
                     att_present += 1
 
         att_percent = round(att_present / att_marked * 100) if att_marked else 0
-        att_score = round(att_present / att_marked * 20, 1) if att_marked else 0.0
-        total_score = round(tk_score + att_score, 1)
+        brs = brs_summary(discipline,[{"category":t.category,"score":grades_by_task[str(t.id)]["score"],"max_score":t.max_score} for t in tasks],{"percent":att_percent})
+        att_score = next(s["score"] for s in brs["segments"] if s["key"]=="attendance")
+        total_score = brs["score"]
 
         student_rows.append(
             {
@@ -514,6 +533,7 @@ def get_teacher_discipline_matrix(
                 "tk_max": round(tk_max, 1),
                 "attendance_score": att_score,
                 "total_score": total_score,
+                "brs": brs,
                 "attendance_present": att_present,
                 "attendance_marked": att_marked,
                 "attendance_total": len(lessons),
@@ -533,6 +553,7 @@ def get_teacher_discipline_matrix(
             {
                 "id": t.id,
                 "title": t.title,
+                "category": t.category,
                 "max_score": t.max_score,
                 "deadline": t.deadline,
             }
@@ -621,6 +642,7 @@ def get_teacher_dashboard(
                 "group_name": group_name,
                 "starts_at": lesson.starts_at,
                 "topic": lesson.topic,
+                **lesson_meta(db, lesson, current_teacher),
             }
             for lesson, discipline_name, group_name in upcoming_rows
         ],
@@ -669,6 +691,7 @@ def get_teacher_submission(
         (submission, task, discipline, student, group.name if group else ""), db
     )
     card["task_description"] = task.description
+    card.update(task_meta(task))
     card["deadline"] = task.deadline
     card["attempts"] = serialize_attempts(db, submission)
     card["comments"] = serialize_comments(db, submission.id)
@@ -797,6 +820,7 @@ def get_attendance_options(
                 "group_name": group_name,
                 "starts_at": lesson.starts_at,
                 "topic": lesson.topic,
+                **lesson_meta(db, lesson, current_teacher),
             }
             for lesson, discipline_name, group_name in lesson_rows
         ],
@@ -877,6 +901,78 @@ def save_lesson_attendance(
         raise HTTPException(
             status_code=422,
             detail="Необходимо передать отметки для всех студентов выбранной группы",
+        )
+
+    for record in data.records:
+        attendance = db.scalar(
+            select(Attendance).where(
+                Attendance.lesson_id == lesson.id,
+                Attendance.student_id == record.student_id,
+            )
+        )
+        if attendance is None:
+            attendance = Attendance(
+                lesson_id=lesson.id,
+                student_id=record.student_id,
+                status=AttendanceStatus(record.status),
+            )
+            db.add(attendance)
+        else:
+            attendance.status = AttendanceStatus(record.status)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Не удалось сохранить посещаемость из-за конфликта данных",
+        )
+
+    saved = db.scalars(
+        select(Attendance).where(Attendance.lesson_id == lesson.id)
+    ).all()
+    return {
+        "lesson_id": lesson.id,
+        "saved_count": len(saved),
+        "attendance": [
+            {"student_id": row.student_id, "status": row.status.value} for row in saved
+        ],
+    }
+
+
+@router.patch("/lessons/{lesson_id}/attendance")
+def patch_lesson_attendance(
+    lesson_id: int,
+    data: AttendanceUpdate,
+    db: Session = Depends(get_db),
+    current_teacher: User = Depends(require_teacher),
+):
+    lesson = db.get(Lesson, lesson_id)
+    if lesson is None:
+        raise HTTPException(status_code=404, detail="Занятие не найдено")
+    if not teacher_assignment_exists(
+        db, current_teacher.id, lesson.group_id, lesson.discipline_id
+    ):
+        raise HTTPException(
+            status_code=403, detail="Нет доступа к посещаемости этого занятия"
+        )
+
+    submitted_ids = [record.student_id for record in data.records]
+    if len(submitted_ids) != len(set(submitted_ids)):
+        raise HTTPException(
+            status_code=422, detail="В списке есть повторяющиеся студенты"
+        )
+
+    students = db.scalars(
+        select(User)
+        .join(Role, Role.id == User.role_id)
+        .where(User.group_id == lesson.group_id, Role.name == "student")
+    ).all()
+    expected_ids = {student.id for student in students}
+    if not submitted_ids or not set(submitted_ids).issubset(expected_ids):
+        raise HTTPException(
+            status_code=422,
+            detail="Переданы отметки для студентов вне выбранной группы или пустой список",
         )
 
     for record in data.records:

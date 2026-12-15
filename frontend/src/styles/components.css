@@ -651,3 +651,90 @@ tr:last-child td { border-bottom: 0; }
   .brs-breakdown-grid { grid-template-columns: minmax(0, 1fr); }
   .figma-toast { left: 14px; right: 14px; bottom: 76px; min-width: 0; }
 }
+/* Shared UI kit: scale and semantic tokens from Figma. */
+.button{min-height:40px;padding:0 16px;font-size:14px;font-weight:500;border-radius:var(--radius-8)}.button-small{min-height:32px;padding:0 12px;font-size:12px}.button-secondary{border-color:transparent}.icon-button{width:40px;height:40px;border-radius:8px}.card{padding:16px;box-shadow:none}.card-header{min-height:40px;gap:8px;margin-bottom:16px}.card-heading{gap:8px}.card-heading h2{font-size:20px;line-height:28px;font-weight:600;white-space:normal}.card-icon{width:40px;height:40px;background:var(--color-primary-soft);color:var(--color-primary-dark);border-radius:8px}.list-icon{width:40px;height:40px}.card-badge,.status-badge,.semester-tag{font-size:12px;line-height:16px;border-radius:6px;min-height:24px;padding:4px 8px}.list-row{gap:8px;padding:12px}.list-row-main strong,.schedule-row-content strong{font-size:14px;line-height:20px;white-space:normal}.list-row-main small,.schedule-row-content small{font-size:12px;line-height:16px;white-space:normal}.list-row-meta{font-size:12px}.text-link{font-size:14px;font-weight:400}.discipline-card>strong{font-size:16px;line-height:24px}.discipline-card>p,.discipline-progress small,.discipline-foot{font-size:12px}.discipline-card{min-height:165px}.tab-button{font-size:14px}.filter-tabs button{font-size:14px}.field-label,.teacher-filter-bar label{font-size:14px}.text-input,.field-label input,.field-label select,.field-label textarea,.teacher-filter-bar select{font-size:14px;min-height:40px;border-radius:8px}.notification-row{border:1px solid var(--color-border);padding:12px}.notification-row.unread{background:var(--color-primary-soft);border-color:var(--color-border-selected)}.notification-row:last-child{border-bottom:1px solid var(--color-border)}.status-danger{color:var(--color-danger);background:var(--color-danger-soft)}.status-violet{color:var(--color-violet);background:var(--color-violet-soft)}.attendance-editor-row{padding:8px;border:1px solid var(--color-border);border-radius:8px;margin-bottom:8px}.attendance-student-name strong{font-size:14px}.attendance-student-name small{font-size:12px}.live-att-btn{width:36px;height:36px;font-size:14px}.schedule-row{border:1px solid var(--color-border);padding:12px;border-radius:8px;margin-bottom:8px}.schedule-row:last-child{border-bottom:1px solid var(--color-border)}.schedule-row-current{background:var(--color-primary-soft);border-color:var(--color-border-selected)}
+@media(max-width:650px){.button{min-height:44px}.button-small{min-height:36px}.card-header{flex-wrap:wrap}.card-heading h2{font-size:20px}.table-wrap,.matrix-table-wrap{max-width:100%;overflow:auto}.list-row{flex-wrap:wrap}.list-row-main{flex-basis:45%}.task-nav-bar .inline-actions{flex-wrap:wrap}.topbar-popover,.search-popover{position:fixed!important;top:64px!important;left:8px!important;right:8px!important;width:auto!important;max-width:none!important}.edit-toolbar-inline{flex-wrap:wrap}.brs-threshold-caption{font-size:10px}}
+
+/* Figma: student group journal, desktop 452:24110 and mobile 659:44587. */
+.student-group-attendance {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.03fr);gap:var(--spacing-16);align-items:start;}
+.journal-stat-column {display:flex;flex-direction:column;gap:var(--spacing-16);min-width:0;}
+.student-group-attendance .card {padding:var(--spacing-16);border-radius:var(--radius-12);}
+.student-group-attendance .card-header {flex-wrap:nowrap;}
+.student-group-attendance .card-icon {color:var(--color-text-accent);background:var(--color-action-secondary-default);}
+.student-group-attendance .card-badge,.journal-group-tag {background:var(--color-background-sidebar);border-radius:var(--radius-6);color:var(--color-text-secondary);font-size:12px;line-height:16px;padding:4px 8px;white-space:nowrap;}
+.journal-stat-card {min-height:344px;}
+.journal-stat-total {display:flex;align-items:center;gap:var(--spacing-8);}
+.journal-stat-total strong {font-size:32px;font-weight:600;line-height:40px;}
+.journal-stat-total span {font-size:14px;line-height:20px;color:var(--color-text-secondary);}
+.journal-percent {color:var(--color-text-accent);font-size:16px;font-weight:600;margin:12px 0;}
+.journal-stats-list {border-top:1px solid var(--color-border-subtle);padding-top:12px;gap:12px;}
+.journal-stats-list>div {min-height:24px;font-size:14px;line-height:20px;}
+.journal-stats-list>div>strong {font-size:16px;line-height:24px;}
+.journal-semester-card {min-height:300px;}
+.journal-semester-card .att-chip-grid {gap:var(--spacing-8);margin:0;}
+.journal-semester-card .att-legend {flex-direction:column;gap:var(--spacing-8);font-size:12px;}
+.student-group-attendance .att-chip-sq {border:0;border-radius:var(--radius-6);font-weight:500;}
+.student-group-attendance .att-chip-sq-sm {width:var(--size-control-24);height:var(--size-control-24);font-size:12px;}
+.student-group-attendance .att-chip-sq-md {width:var(--size-control-32);height:var(--size-control-32);font-size:14px;font-weight:600;}
+.student-group-attendance .att-chip-sq-present {background:var(--color-status-success-background);color:var(--color-status-success-foreground);}
+.student-group-attendance .att-chip-sq-absent {background:var(--color-status-error-background);color:var(--color-status-error-foreground);}
+.student-group-attendance .att-chip-sq-excused {background:var(--color-status-warning-background);color:var(--color-status-warning-foreground);}
+.student-group-attendance .att-chip-sq-empty {background:var(--color-background-disabled);color:var(--color-text-disabled);}
+.journal-group-meta {display:flex;align-items:center;gap:var(--spacing-8);min-height:32px;margin-bottom:12px;color:var(--color-text-secondary);font-size:14px;}
+.journal-group-meta small {margin-left:auto;font-size:12px;}
+.journal-group-tag {font-size:11px;padding:2px 8px;}
+.journal-history-card {min-height:784px;}
+.group-journal-table-wrap {min-width:0;overflow:auto;max-height:638px;border:1px solid var(--color-border-default);border-radius:var(--radius-8);}
+.group-journal-table {border-collapse:separate;border-spacing:0;font-size:14px;width:100%;}
+.group-journal-desktop-table .group-journal-table {min-width:100%;width:max-content;}
+.group-journal-table .journal-name-col {width:168px;}
+.group-journal-table thead th {position:sticky;top:0;z-index:2;background:var(--color-background-surface-secondary);height:48px;color:var(--color-text-secondary);border-bottom:1px solid var(--color-border-default);font-weight:500;}
+.group-journal-table th,.group-journal-table td {padding:0 12px;}
+.group-journal-table thead th:not(:first-child),.group-journal-table td {min-width:54px;text-align:center;padding:0 4px;}
+.journal-lesson-heading {display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;font-size:12px;line-height:16px;font-weight:500;color:var(--color-text-primary);}
+.journal-type {display:inline-flex;height:20px;align-items:center;border-radius:var(--radius-6);padding:0 8px;font-size:11px;font-weight:400;background:var(--color-status-success-background);color:var(--color-status-success-foreground);}
+.journal-type-lecture {background:var(--color-action-secondary-default);color:var(--color-text-accent);}
+.journal-type-lab {background:var(--color-status-academic-background);color:var(--color-status-academic-foreground);}
+.group-journal-table tbody th,.group-journal-table tbody td {height:40px;border-bottom:1px solid var(--color-border-subtle);background:var(--color-background-surface);}
+.group-journal-table tbody th {font-size:14px;color:var(--color-text-primary);font-weight:400;white-space:nowrap;}
+.group-journal-table .matrix-row-current>th,.group-journal-table .matrix-row-current>td {background:var(--color-background-selected);}
+.group-journal-table .matrix-row-current>th {font-weight:500;}
+.group-journal-desktop-table th:first-child {position:sticky;left:0;z-index:1;min-width:168px;}
+.group-journal-desktop-table thead th:first-child {z-index:3;}
+@media(max-width:900px){
+ .journal-hide-mobile {display:none!important;}
+ .student-group-attendance {grid-template-columns:minmax(0,1fr);gap:16px;}
+ .student-group-attendance .desktop-only {display:none!important;}
+ .journal-mobile-heading.mobile-only {display:flex;flex-direction:column;gap:16px;}
+ .journal-mobile-heading a {display:flex;align-items:center;gap:8px;color:var(--color-text-accent);font-size:14px;line-height:20px;}
+ .journal-mobile-heading h1 {font-size:24px;line-height:32px;margin:0;font-weight:600;}
+ .journal-stat-card {min-height:162px;}
+ .journal-mobile-caption.mobile-only {display:block;margin:12px 0 0;font-size:14px;line-height:20px;color:var(--color-text-secondary);}
+ .journal-history-card {min-height:0;}
+ .journal-mobile-content.mobile-only {display:flex;flex-direction:column;gap:4px;}
+ .journal-pager {display:flex;align-items:center;gap:8px;justify-content:space-between;font-size:14px;font-weight:500;}
+ .journal-pager .icon-button {width:48px;height:48px;border:0;border-radius:var(--radius-8);background:var(--color-action-secondary-default);color:var(--color-text-accent);}
+ .journal-pager .icon-button:disabled {background:var(--color-background-disabled);color:var(--color-text-disabled);opacity:1;}
+ .group-journal-mobile-table {border:0;border-radius:0;max-height:293px;}
+ .group-journal-mobile-table .group-journal-table {table-layout:fixed;width:100%;}
+ .group-journal-mobile-table .journal-name-col {width:calc(100% - 168px);}
+ .group-journal-mobile-table col:not(.journal-name-col) {width:42px;}
+ .group-journal-mobile-table th,.group-journal-mobile-table td {height:49px;min-width:0;}
+ .group-journal-mobile-table thead th {height:48px;}
+ .group-journal-mobile-table tbody th {overflow:hidden;text-overflow:ellipsis;font-size:14px;}
+ .group-journal-mobile-table tbody .matrix-row-current th {font-size:12px;}
+ .group-journal-mobile-table .journal-lesson-heading {gap:0;}
+ .group-journal-mobile-table .group-journal-table thead th:not(:first-child),.group-journal-mobile-table .group-journal-table td {min-width:0;padding:0;}
+}
+
+@media(min-width:901px){.journal-hide-mobile.back-link-row{display:none!important}.group-journal-shell .journal-profile-control,.group-journal-shell .journal-schedule-control{display:none!important}}
+@media(max-width:900px){
+ .group-journal-shell .topbar-search-wrap,.group-journal-shell .topbar-notif-wrap{display:none;}
+ .group-journal-shell .topbar-actions{gap:8px;}
+ .group-journal-shell .topbar-actions .journal-schedule-control{order:1;color:var(--color-text-accent);width:40px;}
+ .group-journal-shell .topbar-actions .journal-profile-control{order:2;width:40px;background:var(--color-background-surface);border:1px solid var(--color-border-default);color:var(--color-text-primary);}
+ .group-journal-shell .topbar .mobile-brand{font-size:16px;font-weight:600;}
+ .group-journal-shell .topbar .mobile-menu-button{color:var(--color-text-accent);}
+ .group-journal-shell .mobile-bottom-nav{height:82px;padding:12px 0 calc(10px + env(safe-area-inset-bottom));}
+ .group-journal-shell .mobile-tab svg{width:24px;height:24px;}
+}

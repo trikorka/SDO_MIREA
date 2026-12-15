@@ -1,5 +1,6 @@
 
 import argparse
+import json
 import os
 import secrets
 from datetime import datetime, date, time, timedelta
@@ -26,6 +27,7 @@ from app.models import (
     AcademicEvent,
     StudyMaterial,
     SubmissionAttempt,
+    SubmissionAttachment,
     SubmissionComment,
 )
 
@@ -170,7 +172,7 @@ def seed_data(db):
     student_1 = ensure_user(
         db,
         "student1",
-        "Сидоров Алексей",
+        "Сидоров Алексей Олегович",
         os.getenv("SEED_STUDENT_PASSWORD"),
         student_role.id,
         group_1.id
@@ -179,7 +181,7 @@ def seed_data(db):
     student_2 = ensure_user(
         db,
         "student2",
-        "Смирнова Анна",
+        "Смирнова Анна Сергеевна",
         os.getenv("SEED_STUDENT_PASSWORD"),
         student_role.id,
         group_1.id
@@ -188,7 +190,7 @@ def seed_data(db):
     student_3 = ensure_user(
         db,
         "student3",
-        "Кузнецов Максим",
+        "Кузнецов Максим Андреевич",
         os.getenv("SEED_STUDENT_PASSWORD"),
         student_role.id,
         group_2.id
@@ -197,7 +199,7 @@ def seed_data(db):
     student_4 = ensure_user(
         db,
         "student4",
-        "Волкова Мария",
+        "Волкова Мария Александровна",
         os.getenv("SEED_STUDENT_PASSWORD"),
         student_role.id,
         group_2.id
@@ -233,6 +235,16 @@ def seed_data(db):
             "teacher_id": teacher_1.id
         }
     )
+
+    # Demo metadata, not imported university records.
+    for disc, department, assessment in [(programming, "Кафедра программной инженерии", "Экзамен"), (databases, "Кафедра программной инженерии", "Зачёт"), (mathematics, "Кафедра высшей математики", "Экзамен")]:
+        disc.department = department
+        disc.assessment_type = assessment
+        disc.academic_year = f"{date.today().year}/{str(date.today().year+1)[-2:]}"
+        disc.semester = 5
+        disc.semester_index = 1
+        disc.semester_count = 1
+        disc.brs_policy = json.dumps({"attendance":20,"employment":5,"achievements":10,"extra":10,"threshold":40})
 
     # 5. Связываем группы и дисциплины
     group_discipline_data = [
@@ -325,6 +337,11 @@ def seed_data(db):
         }
     )
 
+
+    task_1.category = "current"
+    task_2.category = "current"
+    task_3.category = "semester"
+    task_4.category = "current"
 
     # 7. Создание отправленных работ
     submission_1 = get_or_create(
@@ -450,6 +467,12 @@ def seed_data(db):
 
 
 
+    for lesson, number, kind, room in [(lesson_1, 2, "ЛК", "Г-206"), (lesson_2, 2, "ПР", "Д-124"), (lesson_3, 2, "ПР", "Д-124")]:
+        lesson.ends_at = lesson.starts_at + timedelta(minutes=90)
+        lesson.pair_number = number
+        lesson.lesson_type = kind
+        lesson.room = room
+
     # 10. Посещаемость
     attendance_data = [
         (lesson_1, student_1, "present"),
@@ -521,31 +544,21 @@ def seed_data(db):
 
 
     # 12. Настройки главной страницы
+    # Figma dashboard defaults; leave existing personal settings intact.
+    from app.routers.dashboard import DEFAULT_SETTINGS
     dashboard_data = [
-        (student_1, "disciplines", True, 1),
-        (student_1, "upcoming_tasks", True, 2),
-        (student_1, "grades", True, 3),
-        (student_1, "attendance", True, 4),
-
-        (student_2, "disciplines", True, 1),
-        (student_2, "upcoming_tasks", True, 2),
-        (student_2, "grades", False, 3),
-        (student_2, "attendance", True, 4)
+        (user, key, visible, position)
+        for user in (student_1, student_2, student_3)
+        for key, visible, position in DEFAULT_SETTINGS
     ]
 
     for user, block_key, visible, position in dashboard_data:
-        get_or_create(
-            db,
-            DashboardSetting,
-            {
-                "user_id": user.id,
-                "block_key": block_key
-            },
-            {
-                "is_visible": visible,
-                "position": position
-            }
-        )
+        existing = db.scalar(select(DashboardSetting).where(
+            DashboardSetting.user_id == user.id,
+            DashboardSetting.block_key == block_key,
+        ))
+        if existing is None:
+            db.add(DashboardSetting(user_id=user.id, block_key=block_key, is_visible=visible, position=position))
 
     # Учебные материалы
     material_data = [
@@ -575,6 +588,7 @@ def seed_data(db):
             {"discipline_id": disc.id, "title": m_title},
             {
                 "uploaded_by_id": author.id,
+                "category": "Практические занятия" if disc.id == programming.id else "Литература и источники",
                 "description": m_desc,
                 "file_name": m_fname,
                 "file_path": m_fpath,
@@ -648,6 +662,32 @@ def seed_data(db):
 
 
 
+
+def seed_figma_demo(db):
+    """Optional extra fictional data for UI acceptance on a dedicated test database."""
+    role = db.scalar(select(Role).where(Role.name == "student"))
+    group = db.scalar(select(Group).where(Group.name == "ИС-01"))
+    discipline = db.scalar(select(Discipline).where(Discipline.name == "Программирование"))
+    # Use stable identifiers; never overwrite existing marks in the extended fixture.
+    for i in range(1, 27):
+        ensure_user(db, f"figma_demo_{i:02d}", f"{['Рябцев','Сафонов','Жданов','Котов','Сурков','Тарасов','Крылов','Рогов','Фомин','Белов','Орлов','Морозов','Павлов'][((i-1)//2)%13]}{'а' if i%2==0 else ''} {'Анна Сергеевна' if i%2==0 else 'Александр Игоревич'}", os.getenv("SEED_STUDENT_PASSWORD"), role.id, group.id)
+    today = date.today()
+    for i in range(14):
+        start = datetime.combine(today - timedelta(days=21 + i * 7), time(10, 40))
+        lookup = {"discipline_id": discipline.id, "group_id": group.id, "starts_at": start}
+        if db.scalar(select(Lesson).filter_by(**lookup)) is None:
+            get_or_create(db, Lesson, lookup, {"topic": f"Практическое занятие {i+1}", "ends_at": start + timedelta(minutes=90), "pair_number": 2, "lesson_type": "ПР", "room": "Д-124"})
+    students = db.scalars(select(User).where(User.group_id == group.id, User.role_id == role.id).order_by(User.id)).all()
+    lessons = db.scalars(select(Lesson).where(Lesson.group_id == group.id, Lesson.discipline_id == discipline.id).order_by(Lesson.starts_at)).all()
+    for i, lesson in enumerate(lessons):
+        if lesson.starts_at >= datetime.now():
+            continue
+        for j, student in enumerate(students):
+            if db.scalar(select(Attendance).filter_by(lesson_id=lesson.id, student_id=student.id)) is None:
+                status = "present" if j == 0 or (i+j)%7 else "absent" if (i+j)%2 else "excused"
+                get_or_create(db, Attendance, {"lesson_id":lesson.id,"student_id":student.id}, {"status":status})
+
+
 def clear_database(db):
     """
     Удаляет тестовые записи.
@@ -662,6 +702,11 @@ def clear_database(db):
         Notification,
         Attendance,
         Grade,
+        SubmissionAttachment,
+        SubmissionComment,
+        SubmissionAttempt,
+        StudyMaterial,
+        AcademicEvent,
         Submission,
         Lesson,
         Task,
@@ -690,7 +735,12 @@ def main():
         help="Очистить тестовые данные перед заполнением"
     )
 
+    parser.add_argument("--figma-demo", action="store_true", help="Дополнительные вымышленные данные для проверки таблиц в тестовой БД")
+    parser.add_argument("--demo", action="store_true", help="Подготовить чистую базу для конкурсного демо")
+    parser.add_argument("--figma-prototypes", action="store_true", dest="demo", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.demo and (args.reset or args.figma_demo):
+        parser.error("--demo нельзя сочетать с --reset или --figma-demo")
 
     # Подготавливаем тестовые файлы
     prepare_files()
@@ -714,7 +764,16 @@ def main():
 
             print("Заполнение тестовой базы...")
 
-            seed_data(db)
+            if args.demo:
+                from app.seed.figma_prototypes import seed_prototypes
+                def make_user(username, full_name, role_id, group_id, interactive):
+                    password = os.getenv("SEED_TEACHER_PASSWORD" if username.startswith("teacher") else "SEED_STUDENT_PASSWORD") if interactive else secrets.token_urlsafe(24)
+                    return ensure_user(db, username, full_name, password, role_id, group_id)
+                seed_prototypes(db, make_user)
+            else:
+                seed_data(db)
+                if args.figma_demo:
+                    seed_figma_demo(db)
 
             db.commit()
 

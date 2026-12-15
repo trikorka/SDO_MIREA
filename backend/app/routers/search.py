@@ -1,3 +1,6 @@
+import re
+import unicodedata
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -19,19 +22,47 @@ from app.models import (
 router = APIRouter(prefix="/search", tags=["Search"])
 
 
+def normalize_text(value: str | None) -> str:
+    if not value:
+        return ""
+    return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", value.replace("№", " ")).casefold().replace("ё", "е")))
+
+
+def search_fields(db: Session, query: str):
+    tokens = normalize_text(query).split()
+    if db.get_bind().dialect.name == "sqlite":
+        # SQLite's built-in case conversion doesn't fold Cyrillic.
+        db.connection().connection.driver_connection.create_function(
+            "kontur_search_text", 1, normalize_text, deterministic=True
+        )
+        normalize = func.kontur_search_text
+    else:
+        def normalize(column):
+            return func.regexp_replace(func.replace(func.lower(column), "ё", "е"), "[^[:alnum:]]+", " ", "g")
+
+    def match(*columns):
+        if not tokens:
+            return False
+        return and_(*(or_(*(normalize(column).contains(token, autoescape=True) for column in columns)) for token in tokens))
+
+    return match
+
+
+
 @router.get("/")
 def search_system(
     q: str = Query(..., min_length=1, max_length=120),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    term = f"%{q.strip()}%"
+    matches = search_fields(db, q)
     role_name = get_role_name(db, current_user)
 
     # 1. Disciplines
     disc_stmt = select(Discipline).where(
-        or_(Discipline.name.ilike(term), Discipline.description.ilike(term))
+        matches(Discipline.name, Discipline.description)
     )
+    disc_stmt = disc_stmt.order_by(Discipline.name, Discipline.id)
     if role_name == "student":
         if current_user.group_id is None:
             disciplines = []
@@ -64,13 +95,10 @@ def search_system(
         select(Task, Discipline.name)
         .join(Discipline, Discipline.id == Task.discipline_id)
         .where(
-            or_(
-                Task.title.ilike(term),
-                Task.description.ilike(term),
-                Discipline.name.ilike(term),
-            )
+            matches(Task.title, Task.assignment_title, Task.description, Discipline.name)
         )
     )
+    task_stmt = task_stmt.order_by(Task.id)
     if role_name == "student":
         tasks = (
             db.execute(
@@ -104,11 +132,7 @@ def search_system(
         select(StudyMaterial, Discipline.name)
         .join(Discipline, Discipline.id == StudyMaterial.discipline_id)
         .where(
-            or_(
-                StudyMaterial.title.ilike(term),
-                StudyMaterial.description.ilike(term),
-                StudyMaterial.file_name.ilike(term),
-            )
+            matches(StudyMaterial.title, StudyMaterial.description, StudyMaterial.file_name)
         )
     )
     if role_name == "student":
@@ -143,13 +167,9 @@ def search_system(
 
     # 4. Events
     ev_stmt = select(AcademicEvent).where(
-        or_(
-            AcademicEvent.title.ilike(term),
-            AcademicEvent.description.ilike(term),
-            AcademicEvent.location.ilike(term),
-        )
+        matches(AcademicEvent.title, AcademicEvent.description, AcademicEvent.location)
     )
-    if role_name == "student" and current_user.group_id is not None:
+    if role_name == "student":
         ev_stmt = ev_stmt.where(
             or_(
                 AcademicEvent.group_id.is_(None),
@@ -168,12 +188,7 @@ def search_system(
             .join(User, User.id == Submission.student_id)
             .outerjoin(Group, Group.id == User.group_id)
             .where(
-                or_(
-                    Task.title.ilike(term),
-                    User.full_name.ilike(term),
-                    Submission.file_name.ilike(term),
-                    Discipline.name.ilike(term),
-                )
+                matches(Task.title, User.full_name, Submission.file_name, Discipline.name)
             )
         )
         if role_name == "teacher":

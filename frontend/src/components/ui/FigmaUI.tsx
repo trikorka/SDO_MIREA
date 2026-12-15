@@ -1,6 +1,8 @@
-import { type ReactNode, useEffect } from "react";
-import { CheckCircle2, Info, QrCode, X, XCircle } from "lucide-react";
-import type { AttendanceValue } from "../../lib/types";
+import { type ReactNode, useEffect, useState } from "react";
+import { CheckCircle2, Info, Plus, X, XCircle } from "lucide-react";
+import type { AttendanceValue, AcademicMeta, BrsSegment, Attachment, StudyMaterial } from "../../lib/types";
+import { downloadProtectedFile } from "../../lib/api";
+import { Download, FileText, Folder, ChevronRight } from "lucide-react";
 import { initials } from "../../lib/format";
 
 export function AvatarSquare({
@@ -24,94 +26,13 @@ export function AvatarSquare({
  * Делит набранные баллы на логические сегменты: Текущий контроль (фиолетовый),
  * Семестровый контроль (синий), Посещения (зелёный), Доп. баллы (оранжевый) и остаток.
  */
-export function BrsBar({
-  score,
-  maxScore = 100,
-  attendancePercent = 0,
-  showThreshold = false,
-  threshold = 40,
-  height = 8,
-}: {
-  score: number;
-  maxScore?: number;
-  attendancePercent?: number;
-  showThreshold?: boolean;
-  threshold?: number;
-  height?: number;
-}) {
-  const denom = Math.max(maxScore, 1);
-  const clamped = Math.max(0, Math.min(score, denom));
-  const totalPct = (clamped / denom) * 100;
-
-  const attShare = Math.min(totalPct * 0.25, (Math.max(0, Math.min(attendancePercent, 100)) / 100) * 20);
-  const remain = Math.max(0, totalPct - attShare);
-  const tkPct = remain * 0.68;
-  const semPct = remain * 0.24;
-  const extraPct = remain * 0.08;
-  const thresholdPct = Math.max(0, Math.min(100, (threshold / denom) * 100));
-
-  return (
-    <div className="brs-bar-wrap">
-      <div className="brs-bar-track" style={{ height }}>
-        {tkPct > 0.5 && <span className="brs-seg brs-seg-violet" style={{ width: `${tkPct}%` }} title="Текущий контроль" />}
-        {semPct > 0.5 && <span className="brs-seg brs-seg-blue" style={{ width: `${semPct}%` }} title="Семестровый контроль" />}
-        {attShare > 0.5 && <span className="brs-seg brs-seg-green" style={{ width: `${attShare}%` }} title="Посещения" />}
-        {extraPct > 0.5 && <span className="brs-seg brs-seg-orange" style={{ width: `${extraPct}%` }} title="Дополнительные баллы" />}
-        {showThreshold && (
-          <span
-            className="brs-threshold-mark"
-            style={{ left: `${thresholdPct}%` }}
-            title={`Порог зачёта: ${threshold}`}
-          />
-        )}
-      </div>
-      {showThreshold && (
-        <div className="brs-threshold-caption">
-          <span>0</span>
-          <span style={{ left: `${thresholdPct}%` }} className="brs-threshold-label">
-            Зачёт ({threshold})
-          </span>
-          <span>{denom}</span>
-        </div>
-      )}
-    </div>
-  );
+export function AcademicTags({data,yearOnly=false}:{data:AcademicMeta;yearOnly?:boolean}) {return <span className="academic-tags">{data.assessment_type&&<span className="status-badge status-violet">{data.assessment_type}</span>}{data.semester_index&&data.semester_count&&<span className="status-badge status-neutral">{data.semester_index} из {data.semester_count}</span>}{data.academic_year&&<small>{data.academic_year}{!yearOnly&&data.semester?` · ${data.semester} семестр`:""}</small>}</span>}
+export function BrsBar({ score, maxScore = 100, showThreshold = false, threshold = 40, height = 8, segments }: {score:number;maxScore?:number;attendancePercent?:number;showThreshold?:boolean;threshold?:number;height?:number;segments?:BrsSegment[]}) {
+  const values=segments?.length?segments:[{key:"current",tone:"violet",score}];
+  return <div className="brs-bar-wrap"><div className="brs-bar-track" style={{height}} role="progressbar" aria-label="БРС" aria-valuemin={0} aria-valuemax={Math.max(maxScore,1)} aria-valuenow={Math.max(0,Math.min(score,maxScore))}>{values.filter(s=>s.score>0).map(s=><span key={s.key} className={`brs-seg brs-seg-${s.tone}`} style={{width:`${maxScore>0?Math.min(100,s.score/maxScore*100):0}%`}}/>)}{showThreshold&&maxScore>=threshold&&<span className="brs-threshold-mark" style={{left:`${threshold/maxScore*100}%`}}/>}</div></div>;
 }
-
-/**
- * Разбивка БРС на 6 показателей с вертикальными цветными полосками (Экраны студент.pdf).
- */
-export function BrsBreakdown({
-  score,
-  maxScore = 100,
-  attendancePercent = 0,
-}: {
-  score: number;
-  maxScore?: number;
-  attendancePercent?: number;
-}) {
-  const attPts = Math.round((Math.min(100, Math.max(0, attendancePercent)) / 100) * 20 * 10) / 10;
-  const tkPts = Math.max(0, Math.round((score - Math.min(score, attPts)) * 10) / 10);
-  const items = [
-    { label: "Текущий контроль", value: `${tkPts} / ${Math.max(maxScore - 20, 40)}`, tone: "violet" },
-    { label: "Семестровый контроль", value: "0 / 20", tone: "blue" },
-    { label: "Посещения", value: `${Math.min(attPts, 20)} / 20`, tone: "green" },
-    { label: "Трудовая деятельность", value: "0 / 10", tone: "neutral" },
-    { label: "Достижения", value: "0 / 10", tone: "neutral" },
-    { label: "Дополнительные", value: "0 / 10", tone: "orange" },
-  ];
-
-  return (
-    <div className="brs-breakdown-grid">
-      {items.map((item) => (
-        <div key={item.label} className={`brs-metric brs-metric-${item.tone}`}>
-          <span>{item.label}</span>
-          <strong>{item.value}</strong>
-        </div>
-      ))}
-    </div>
-  );
-}
+export function BrsBreakdown({ score, maxScore = 100, segments }: {score:number;maxScore?:number;attendancePercent?:number;segments?:BrsSegment[]}) {return <div className="brs-breakdown-grid">{(segments??[{key:"current",label:"Учебные работы",tone:"violet",score,max_score:maxScore}]).map(s=><div key={s.key} className={`brs-metric brs-metric-${s.tone}`}><span>{s.label}</span><strong>{s.score} из {s.max_score}</strong></div>)}</div>}
+export function AttachmentRow({file}:{file:Attachment}) {return <div className="file-selected"><span className="kit-icon"><FileText size={20}/></span><div><strong>{file.name}</strong><small>{file.name.split(".").pop()?.toUpperCase()}{file.size_bytes!=null?` · ${(file.size_bytes/1048576).toLocaleString("ru-RU",{maximumFractionDigits:2})} МБ`:""}</small></div><button className="icon-button" type="button" title="Скачать файл" aria-label={`Скачать ${file.name}`} onClick={()=>downloadProtectedFile(file.url,file.name)}><Download size={16}/></button></div>}
 
 /**
  * Круговой индикатор прогресса (SVG Donut Ring) из Компоненты.pdf (стр. 35–36, 95) и Экраны преподаватель.pdf (стр. 7).
@@ -175,8 +96,10 @@ export function AttendanceChip({
   status,
   size = "md",
   title,
+  contrast=false,
 }: {
   status: AttendanceValue | null | undefined;
+  contrast?: boolean;
   size?: "sm" | "md";
   title?: string;
 }) {
@@ -200,8 +123,8 @@ export function AttendanceChip({
           : "Нет отметки";
 
   return (
-    <span className={`att-chip-sq att-chip-sq-${size} att-chip-sq-${cls}`} title={title ?? label}>
-      {symbol}
+    <span className={`att-chip-sq att-chip-sq-${size} att-chip-sq-${cls}${contrast?" att-chip-contrast":""}`} title={title ?? label} role="img" aria-label={title ?? label}>
+      {status === "present" ? <Plus aria-hidden="true" className="att-chip-plus" strokeWidth={1.5} /> : symbol}
     </span>
   );
 }
@@ -336,52 +259,8 @@ export function ModalDialog({
   );
 }
 
-/**
- * Детерминированный SVG-шаблон QR-кода для отметки посещаемости на паре (Экраны преподаватель.pdf).
- */
-export function QrCodeCard({ code, caption }: { code: string; caption: string }) {
-  const cells: boolean[] = [];
-  let hash = 2166136261;
-  for (let i = 0; i < code.length; i += 1) {
-    hash ^= code.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  for (let row = 0; row < 15; row += 1) {
-    for (let col = 0; col < 15; col += 1) {
-      const inFinder =
-        (row < 4 && col < 4) ||
-        (row < 4 && col >= 11) ||
-        (row >= 11 && col < 4);
-      if (inFinder) {
-        const localR = row >= 11 ? row - 11 : row;
-        const localC = col >= 11 ? col - 11 : col;
-        cells.push(localR === 0 || localR === 3 || localC === 0 || localC === 3 || (localR === 1 && localC === 1) || (localR === 2 && localC === 2));
-      } else {
-        const bit = ((hash >>> ((row * 15 + col) % 24)) ^ (row * 31 + col * 17)) & 1;
-        cells.push(bit === 1);
-      }
-    }
-  }
-
-  return (
-    <div className="qr-modal-box">
-      <div className="qr-svg-frame">
-        <svg viewBox="0 0 150 150" width={180} height={180} aria-label={`QR-код ${code}`}>
-          <rect width="150" height="150" fill="#fff" rx="8" />
-          {cells.map((filled, idx) => {
-            if (!filled) return null;
-            const r = Math.floor(idx / 15);
-            const c = idx % 15;
-            return <rect key={idx} x={c * 10 + 1} y={r * 10 + 1} width={8} height={8} rx={1.5} fill="#1c1a18" />;
-          })}
-        </svg>
-      </div>
-      <div className="qr-code-meta">
-        <span className="status-badge status-info">
-          <QrCode size={13} /> Код занятия: {code}
-        </span>
-        <p className="muted">{caption}</p>
-      </div>
-    </div>
-  );
+export function MaterialCategories({materials}:{materials:StudyMaterial[]}) {
+ const [open,setOpen]=useState<string|null>(null);
+ const groups=new Map<string,StudyMaterial[]>();for(const m of materials){const key=m.category??"Материалы";groups.set(key,[...(groups.get(key)??[]),m]);}
+ return <div className="stack-list">{Array.from(groups).map(([category,items])=><div key={category}><button type="button" className="kit-item material-category" onClick={()=>setOpen(open===category?null:category)} aria-expanded={open===category}><span className="kit-icon"><Folder size={20}/></span><strong>{category}</strong><ChevronRight size={16}/></button>{open===category&&items.map(m=><div className="list-row" key={m.id}><div className="list-row-main"><strong>{m.title}</strong><small>{m.description}</small></div>{m.file_url&&<button type="button" className="icon-button" aria-label="Скачать" onClick={()=>downloadProtectedFile(m.file_url!,m.file_name??undefined)}><Download size={16}/></button>}{m.external_url&&<a href={m.external_url} target="_blank" rel="noreferrer" className="kit-link">Открыть</a>}</div>)}</div>)}</div>;
 }

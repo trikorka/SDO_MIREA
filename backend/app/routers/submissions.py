@@ -22,6 +22,9 @@ from app.schemas.review import SubmissionCommentCreate
 from app.services.files import resolve_stored_path
 from app.services.notifications import create_notification, notify_discipline_teachers
 
+from app.models import SubmissionAttachment
+from app.services.figma_data import attachments
+
 router = APIRouter(prefix="/submissions", tags=["Submissions"])
 
 
@@ -114,6 +117,7 @@ def list_my_submissions(
                 "id": row.id,
                 "task_id": row.task_id,
                 "file_name": row.file_name,
+                "attachments": attachments(db, row),
                 "text_answer": row.text_answer,
                 "attempt_number": row.attempt_number or 1,
                 "submitted_at": row.submitted_at,
@@ -144,6 +148,16 @@ def download_submission_file(
         media_type=content_type or "application/octet-stream",
         filename=submission.file_name,
     )
+
+
+@router.get("/{submission_id}/attachments/{attachment_id}/file")
+def download_attachment(submission_id: int, attachment_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    submission = get_accessible_submission(db, current_user, submission_id)
+    attachment = db.get(SubmissionAttachment, attachment_id)
+    if attachment is None or attachment.submission_id != submission.id:
+        raise HTTPException(status_code=404, detail="Вложение не найдено")
+    media_type, _ = mimetypes.guess_type(attachment.file_name)
+    return FileResponse(resolve_stored_path(attachment.file_path), media_type=media_type or "application/octet-stream", filename=attachment.file_name)
 
 
 @router.get("/{submission_id}/attempts")

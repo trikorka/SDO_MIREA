@@ -25,3 +25,4 @@ class CurrentUserRead(BaseModel):
     full_name: str
     role_name: str
     group_id: int | None
+    group_name: str | None = None

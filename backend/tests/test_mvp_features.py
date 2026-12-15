@@ -283,3 +283,17 @@ def test_logout_invalidates_existing_access_token(mvp_context):
     logout = client.post("/auth/logout", headers=headers)
     assert logout.status_code == 204
     assert client.get("/auth/me", headers=headers).status_code == 401
+
+
+def test_student_attendance_matrix_includes_own_group(mvp_context):
+    db = mvp_context["db"]
+    client = mvp_context["client"]
+    student = mvp_context["student_one"]
+    other = mvp_context["student_two"]
+    other.group_id = student.group_id
+    db.commit()
+    headers = auth_headers(client, "studentone", "StudentStrongPass123")
+    response = client.get(f"/student/disciplines/{mvp_context['discipline_one'].id}", headers=headers)
+    assert response.status_code == 200, response.text
+    rows = response.json()["attendance_matrix"]["students"]
+    assert [row["student_id"] for row in rows] == [student.id, other.id]

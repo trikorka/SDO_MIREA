@@ -1,3 +1,4 @@
+from app.services.figma_data import lesson_meta, discipline_meta, attachments, task_meta
 import json
 from datetime import datetime, timedelta
 
@@ -5,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import require_student
+from app.auth.dependencies import require_student, require_teacher
 from app.database.connection import get_db
 from app.models import (
     AcademicEvent,
@@ -34,13 +35,13 @@ STUDENT_BLOCKS = {
     "notifications": "Уведомления",
 }
 DEFAULT_SETTINGS = [
-    ("disciplines", True, 1),
+    ("schedule", True, 1),
     ("upcoming_tasks", True, 2),
-    ("grades", True, 3),
-    ("attendance", True, 4),
-    ("schedule", True, 5),
-    ("events", True, 6),
-    ("notifications", True, 7),
+    ("events", True, 3),
+    ("disciplines", True, 4),
+    ("notifications", True, 5),
+    ("attendance", False, 6),
+    ("grades", False, 7),
 ]
 
 
@@ -52,8 +53,12 @@ def get_or_create_settings(db: Session, user_id: int) -> list[DashboardSetting]:
         ).all()
     }
     changed = False
+    used_positions = {item.position for item in existing.values()}
     for key, visible, position in DEFAULT_SETTINGS:
         if key not in existing:
+            if position in used_positions:
+                position = max(used_positions, default=0) + 1
+            used_positions.add(position)
             item = DashboardSetting(
                 user_id=user_id,
                 block_key=key,
@@ -75,30 +80,17 @@ def build_student_block_data(
     block_settings = block_settings or {}
 
     if block_key == "disciplines":
-        rows = (
-            db.execute(
-                select(Discipline.id, Discipline.name, Discipline.description)
-                .join(GroupDiscipline, GroupDiscipline.discipline_id == Discipline.id)
-                .where(GroupDiscipline.group_id == user.group_id)
-                .order_by(Discipline.name)
-            ).all()
-            if user.group_id is not None
-            else []
-        )
-        return [
-            {"id": row.id, "name": row.name, "description": row.description}
-            for row in rows
-        ]
+        from app.routers.student import list_student_disciplines
+        return list_student_disciplines(db, user)
 
     if block_key == "upcoming_tasks":
-        period_days = block_settings.get("period_days")
+        period_days = block_settings.get("period_days", 7)
         stmt = (
             select(Task, Discipline.name)
             .join(Discipline, Discipline.id == Task.discipline_id)
             .join(GroupDiscipline, GroupDiscipline.discipline_id == Task.discipline_id)
             .where(
                 GroupDiscipline.group_id == user.group_id,
-                Task.deadline >= now,
             )
         )
         if isinstance(period_days, int) and 1 <= period_days <= 365:
@@ -116,6 +108,8 @@ def build_student_block_data(
                     Submission.student_id == user.id,
                 )
             )
+            if submission and submission.review_status.value != "revision_requested" and not block_settings.get("show_completed", False):
+                continue
             items.append(
                 {
                     "id": task.id,
@@ -183,7 +177,7 @@ def build_student_block_data(
             db.execute(
                 select(Lesson, Discipline.name)
                 .join(Discipline, Discipline.id == Lesson.discipline_id)
-                .where(Lesson.group_id == user.group_id, Lesson.starts_at >= now)
+                .where(Lesson.group_id == user.group_id, or_(Lesson.ends_at >= now, Lesson.starts_at >= now))
                 .order_by(Lesson.starts_at)
                 .limit(5)
             ).all()
@@ -194,8 +188,10 @@ def build_student_block_data(
             {
                 "id": lesson.id,
                 "discipline_name": discipline_name,
+                "discipline_id": lesson.discipline_id,
                 "starts_at": lesson.starts_at,
                 "topic": lesson.topic,
+                **lesson_meta(db, lesson, user),
                 "group_id": lesson.group_id,
             }
             for lesson, discipline_name in rows
@@ -348,3 +344,35 @@ def update_dashboard_settings(
             by_key.values(), key=lambda value: (value.position, value.block_key)
         )
     ]
+
+
+TEACHER_BLOCKS = {"schedule": "Расписание", "queue": "На проверку", "current": "Текущая пара", "disciplines": "Дисциплины", "notifications": "Уведомления"}
+
+def teacher_settings(db, user):
+    existing = {row.block_key:row for row in db.scalars(select(DashboardSetting).where(DashboardSetting.user_id == user.id)).all()}
+    for position, key in enumerate(TEACHER_BLOCKS, 1):
+        if key not in existing:
+            row=DashboardSetting(user_id=user.id,block_key=key,position=position,is_visible=True)
+            db.add(row);existing[key]=row
+    db.commit()
+    return sorted((row for key,row in existing.items() if key in TEACHER_BLOCKS),key=lambda row:(row.position,row.block_key))
+
+def serialize_teacher_settings(rows):
+    return [dict(block_key=row.block_key,title=TEACHER_BLOCKS[row.block_key],is_visible=row.is_visible,position=row.position,settings={}) for row in rows]
+
+@router.get("/teacher/settings")
+def get_teacher_settings(db: Session=Depends(get_db), user: User=Depends(require_teacher)):
+    return serialize_teacher_settings(teacher_settings(db,user))
+
+@router.put("/teacher/settings")
+def update_teacher_settings(data: DashboardSettingsUpdate, db: Session=Depends(get_db), user: User=Depends(require_teacher)):
+    updates={row.block_key:row for row in data.blocks}
+    if len(updates)!=len(data.blocks) or set(updates)!=set(TEACHER_BLOCKS) or len({row.position for row in data.blocks})!=len(data.blocks):
+        raise HTTPException(status_code=422,detail="Некорректный набор или порядок виджетов")
+    if not any(row.is_visible for row in data.blocks):
+        raise HTTPException(status_code=422,detail="Оставьте хотя бы один виджет")
+    rows=teacher_settings(db,user)
+    for row in rows:
+        update=updates[row.block_key];row.is_visible=update.is_visible;row.position=update.position
+    db.commit()
+    return serialize_teacher_settings(sorted(rows,key=lambda row:row.position))

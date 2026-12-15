@@ -23,6 +23,9 @@ from app.models import (
     User,
 )
 
+from app.services.figma_data import discipline_meta, task_meta, brs_summary
+from app.services.group_attendance import build_group_attendance
+
 router = APIRouter(prefix="/student", tags=["Student"])
 
 
@@ -47,6 +50,8 @@ def list_student_disciplines(
                 "id": discipline.id,
                 "name": discipline.name,
                 "description": discipline.description,
+                **discipline_meta(discipline),
+                "brs": summary["brs"],
                 "score_total": summary["score_total"],
                 "score_max": summary["score_max"],
                 "attendance_percent": summary["attendance"]["percent"],
@@ -93,6 +98,7 @@ def build_discipline_summary(db: Session, student: User, discipline_id: int) -> 
                 "description": task.description,
                 "deadline": task.deadline,
                 "max_score": task.max_score,
+                **task_meta(task),
                 "submission_id": submission.id if submission else None,
                 "submission_status": submission.review_status.value if submission else None,
                 "submission_file_name": submission.file_name if submission else None,
@@ -218,70 +224,7 @@ def build_discipline_summary(db: Session, student: User, discipline_id: int) -> 
         for mate in classmates
     ]
 
-    discipline_lessons = (
-        db.scalars(
-            select(Lesson)
-            .where(
-                Lesson.group_id == student.group_id,
-                Lesson.discipline_id == discipline_id,
-            )
-            .order_by(Lesson.starts_at.asc(), Lesson.id.asc())
-        ).all()
-        if student.group_id is not None
-        else []
-    )
-    lesson_ids = [les.id for les in discipline_lessons]
-    all_att_rows = (
-        db.scalars(
-            select(Attendance).where(Attendance.lesson_id.in_(lesson_ids))
-        ).all()
-        if lesson_ids
-        else []
-    )
-    att_lookup: dict[tuple[int, int], str] = {
-        (row.student_id, row.lesson_id): row.status.value for row in all_att_rows
-    }
-
-    # Put current user first in attendance matrix (matches Figma student matrix)
-    ordered_mates = sorted(
-        classmates, key=lambda u: (0 if u.id == student.id else 1, u.full_name)
-    )
-    matrix_students = []
-    for mate in ordered_mates:
-        marks: dict[str, str | None] = {}
-        present_cnt = 0
-        marked_cnt = 0
-        for les in discipline_lessons:
-            st = att_lookup.get((mate.id, les.id))
-            marks[str(les.id)] = st
-            if st is not None:
-                marked_cnt += 1
-                if st in {"present", "excused"}:
-                    present_cnt += 1
-        matrix_students.append(
-            {
-                "student_id": mate.id,
-                "full_name": mate.full_name,
-                "is_current_user": mate.id == student.id,
-                "marks": marks,
-                "present_count": present_cnt,
-                "total_count": marked_cnt or len(discipline_lessons),
-                "percent": round(present_cnt / marked_cnt * 100) if marked_cnt else 0,
-            }
-        )
-
-    attendance_matrix = {
-        "group_name": group.name if group else None,
-        "lessons": [
-            {
-                "id": les.id,
-                "starts_at": les.starts_at,
-                "topic": les.topic,
-            }
-            for les in discipline_lessons
-        ],
-        "students": matrix_students,
-    }
+    attendance_matrix = build_group_attendance(db, student, discipline_id)
 
     material_rows = db.execute(
         select(StudyMaterial, User.full_name)
@@ -295,6 +238,7 @@ def build_discipline_summary(db: Session, student: User, discipline_id: int) -> 
             "discipline_id": mat.discipline_id,
             "discipline_name": discipline.name,
             "title": mat.title,
+            "category": mat.category,
             "description": mat.description,
             "file_name": mat.file_name,
             "file_url": f"/materials/{mat.id}/file" if mat.file_path else None,
@@ -310,10 +254,12 @@ def build_discipline_summary(db: Session, student: User, discipline_id: int) -> 
             "id": discipline.id,
             "name": discipline.name,
             "description": discipline.description,
+            **discipline_meta(discipline),
         },
         "group_name": group.name if group else None,
-        "score_total": score_total,
-        "score_max": score_max,
+        "score_total": brs_summary(discipline, tasks, attendance)["score"],
+        "score_max": brs_summary(discipline, tasks, attendance)["max_score"],
+        "brs": brs_summary(discipline, tasks, attendance),
         "grades": grades,
         "tasks": tasks,
         "attendance": attendance,

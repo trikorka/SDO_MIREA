@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { Eye, EyeOff, KeyRound, Lock, User } from "lucide-react";
+import { Link, Navigate, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { homeForRole } from "../auth/RequireAuth";
 import { api, ApiError } from "../lib/api";
@@ -8,9 +7,9 @@ import { api, ApiError } from "../lib/api";
 export function LoginPage() {
   const { user, ready, login } = useAuth();
   const navigate = useNavigate();
+  const location=useLocation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +27,8 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const me = await login(username.trim(), password);
-      navigate(homeForRole(me.role_name), { replace: true });
+      const from=(location.state as {from?:{pathname:string;hash:string;search:string}}|null)?.from;
+      navigate(me.role_name==="student"&&from?.pathname==="/student/check-in"?from.pathname+from.search+from.hash:homeForRole(me.role_name), { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Не удалось выполнить вход.");
     } finally {
@@ -36,73 +36,7 @@ export function LoginPage() {
     }
   }
 
-  return (
-    <div className="figma-auth-shell">
-      <div className="figma-auth-brand">
-        <span className="brand-mark" style={{ width: 48, height: 48, fontSize: 26, borderRadius: 14 }}>М</span>
-        <h1>СДО МИРЭА</h1>
-      </div>
-
-      <section className="figma-auth-card">
-        <h2>Вход в систему</h2>
-        <p>Система дистанционного обучения РТУ МИРЭА</p>
-
-        {error && <div className="notice notice-error">{error}</div>}
-
-        <form className="form-stack" onSubmit={handleSubmit}>
-          <label className="field-label">
-            Логин
-            <div className="input-with-icon">
-              <User size={16} />
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Например, student1"
-                autoComplete="username"
-                required
-              />
-            </div>
-          </label>
-
-          <label className="field-label">
-            Пароль
-            <div className="input-with-icon">
-              <Lock size={16} />
-              <input
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Введите пароль"
-                autoComplete="current-password"
-                required
-              />
-              <button
-                type="button"
-                className="input-icon-action"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
-              >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
-          </label>
-
-          <button type="submit" className="button button-primary button-wide" disabled={submitting}>
-            {submitting ? "Входим…" : "Войти"}
-          </button>
-        </form>
-
-        <Link to="/invite" className="button button-quiet auth-invite-link">
-          <KeyRound size={15} /> Активировать приглашение
-        </Link>
-
-        <p className="auth-hint">
-          Демо-аккаунты: <code>student1</code> / <code>Student123!</code> · <code>teacher1</code> / <code>Teacher123!</code> · <code>admin</code> / <code>Admin123!</code>
-        </p>
-      </section>
-    </div>
-  );
+  return <div className="figma-auth-shell"><section className="figma-auth-card figma-login-card"><h1>СДО МИРЭА</h1><p>Войдите, чтобы перейти к учебным работам.</p>{error&&<div className="notice notice-error">{error}</div>}<form className="form-stack" onSubmit={handleSubmit}><label className="field-label">Логин<input className="text-input" value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required/></label><label className="field-label">Пароль<input className="text-input" type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/></label><button className="button button-primary button-wide" disabled={submitting} type="submit">{submitting?"Входим…":"Войти"}</button></form></section></div>;
 }
 
 export function InvitationPage() {
@@ -140,7 +74,7 @@ export function InvitationPage() {
   return (
     <div className="figma-auth-shell">
       <div className="figma-auth-brand">
-        <span className="brand-mark" style={{ width: 48, height: 48, fontSize: 26, borderRadius: 14 }}>М</span>
+        <img className="university-mark" src="/brand/mirea.svg" width={40} height={40} alt=""/>
         <h1>СДО МИРЭА</h1>
       </div>
 

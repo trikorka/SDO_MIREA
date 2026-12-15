@@ -6,7 +6,7 @@ from fastapi import HTTPException, UploadFile
 
 from app.database.connection import BASE_DIR
 
-ALLOWED_EXTENSIONS = {".txt", ".pdf", ".doc", ".docx", ".py", ".zip", ".xlsx"}
+ALLOWED_EXTENSIONS = {".txt", ".pdf", ".doc", ".docx", ".py", ".zip", ".xlsx", ".mp4"}
 
 def get_upload_root() -> Path:
     configured = Path(os.getenv("UPLOAD_DIR", "storage/uploads"))
@@ -16,7 +16,7 @@ def get_upload_root() -> Path:
 
 def get_max_file_size() -> int:
     try:
-        size_mb = int(os.getenv("MAX_UPLOAD_SIZE_MB", "10"))
+        size_mb = int(os.getenv("MAX_UPLOAD_SIZE_MB", "100"))
     except ValueError as exc:
         raise RuntimeError("MAX_UPLOAD_SIZE_MB must be an integer") from exc
     if size_mb < 1 or size_mb > 100:
@@ -30,7 +30,7 @@ async def read_and_validate_upload(upload: UploadFile) -> tuple[str, bytes]:
     if extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=415,
-            detail="Недопустимый формат файла. Разрешены TXT, PDF, DOC, DOCX, PY, ZIP и XLSX.",
+            detail="Недопустимый формат файла. Разрешены TXT, PDF, DOC, DOCX, PY, ZIP, XLSX и MP4.",
         )
 
     content = await upload.read(get_max_file_size() + 1)
@@ -52,6 +52,9 @@ async def read_and_validate_upload(upload: UploadFile) -> tuple[str, bytes]:
         raise HTTPException(status_code=415, detail="Файл имеет неверную структуру архива")
     elif extension == ".doc" and not content.startswith(b"\xd0\xcf\x11\xe0"):
         raise HTTPException(status_code=415, detail="Файл не похож на документ DOC")
+
+    if extension == ".mp4" and (len(content) < 12 or content[4:8] != b"ftyp"):
+        raise HTTPException(status_code=415, detail="Файл не похож на MP4")
 
     safe_display_name = original_name[:200]
     return safe_display_name, content

@@ -1,0 +1,5 @@
+import { CalendarDays } from "lucide-react";
+import { api } from "../../lib/api";import { useResource } from "../../lib/hooks";
+import { groupScheduleByDay } from "./pageHelpers";
+import { Widget,ScheduleCard,isCurrentLesson,Empty } from "../../components/ui/DashboardUI";
+export function TeacherSchedulePage(){const res=useResource(()=>api.schedule(),[]);const days=groupScheduleByDay(res.data??[]);return <><div className="page-heading"><h1>Расписание</h1></div>{res.loading?<div className="state-box">Загрузка…</div>:res.error?<div className="state-box state-error">{res.error}</div>:<div className="form-stack">{days.length?days.map(([day,lessons])=><Widget key={day} title="Занятия" icon={CalendarDays} action={<span className="status-badge status-neutral">{day}</span>} className="kit-page-widget">{lessons.map(l=><ScheduleCard key={l.id} lesson={l} to={`/teacher/attendance?lesson_id=${l.id}`} current={isCurrentLesson(l.starts_at,l.ends_at)} teacher={true}/>)}</Widget>):<Empty>Занятий нет</Empty>}</div>}</>;}

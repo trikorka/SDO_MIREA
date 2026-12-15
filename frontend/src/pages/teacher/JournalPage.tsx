@@ -1,0 +1,2 @@
+import {Navigate} from "react-router-dom";import {api} from "../../lib/api";import {useResource} from "../../lib/hooks";
+export function TeacherJournalPage(){const r=useResource(()=>api.teacher.dashboard(),[]);const d=r.data?.disciplines[0];return r.loading?<div className="state-box">Загрузка…</div>:r.error?<div className="state-box state-error">{r.error}</div>:d?<Navigate replace to={`/teacher/disciplines/${d.discipline_id}?tab=grades&group_id=${d.group_id}`}/>:<div className="state-box">Нет дисциплин</div>;}

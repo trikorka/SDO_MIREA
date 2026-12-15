@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.auth.dependencies import get_current_user
 from app.database.connection import get_db
 from app.models import Notification, User
+from app.services.notifications import infer_notification_kind
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
 
@@ -28,6 +29,7 @@ def list_notifications(
             {
                 "id": row.id,
                 "title": row.title,
+                "kind": row.kind or infer_notification_kind(row.title, row.code),
                 "message": row.message,
                 "is_read": row.is_read,
                 "created_at": row.created_at,

@@ -78,6 +78,13 @@ class Discipline(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    department: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    assessment_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    academic_year: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    semester: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    semester_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    semester_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    brs_policy: Mapped[str | None] = mapped_column(Text, nullable=True)
     teacher_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id"), nullable=True, index=True
     )
@@ -115,6 +122,11 @@ class Task(Base):
     max_score: Mapped[float] = mapped_column(
         Float, nullable=False, default=100.0, server_default="100.0"
     )
+    assignment_title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    work_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    passing_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    category: Mapped[str] = mapped_column(String(30), default="current", server_default="current")
+    examples_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     display_order: Mapped[int] = mapped_column(Integer)
 
 
@@ -170,6 +182,16 @@ class SubmissionAttempt(Base):
     submitted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
+class SubmissionAttachment(Base):
+    __tablename__ = "submission_attachments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("submissions.id", ondelete="CASCADE"), index=True)
+    attempt_number: Mapped[int] = mapped_column(Integer)
+    file_name: Mapped[str] = mapped_column(String(200))
+    file_path: Mapped[str] = mapped_column(String(500))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+
+
 # 7.2. Комментарии к отправленным работам
 class SubmissionComment(Base):
     __tablename__ = "submission_comments"
@@ -208,6 +230,10 @@ class Lesson(Base):
     discipline_id: Mapped[int] = mapped_column(ForeignKey("disciplines.id"), index=True)
     group_id: Mapped[int] = mapped_column(ForeignKey("groups.id"), index=True)
     starts_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    pair_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lesson_type: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    room: Mapped[str | None] = mapped_column(String(80), nullable=True)
     topic: Mapped[str] = mapped_column(String(200))
 
 
@@ -243,6 +269,7 @@ class Notification(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str | None] = mapped_column(String(30), nullable=True)
     code: Mapped[str] = mapped_column(String(80))
     title: Mapped[str] = mapped_column(String(150))
     message: Mapped[str] = mapped_column(Text)
@@ -285,7 +312,7 @@ class Invitation(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=utc_now_naive, nullable=False
     )
-    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
     used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
@@ -293,6 +320,7 @@ class Invitation(Base):
 # 14. Учебные материалы
 class StudyMaterial(Base):
     __tablename__ = "study_materials"
+    category: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     discipline_id: Mapped[int] = mapped_column(ForeignKey("disciplines.id"), index=True)
@@ -318,6 +346,7 @@ class AcademicEvent(Base):
         String(50), nullable=False, default="general", server_default="general"
     )
     starts_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     location: Mapped[str | None] = mapped_column(String(200), nullable=True)
     discipline_id: Mapped[int | None] = mapped_column(
         ForeignKey("disciplines.id"), nullable=True, index=True

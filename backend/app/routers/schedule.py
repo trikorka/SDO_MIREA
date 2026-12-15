@@ -1,3 +1,4 @@
+from app.services.figma_data import lesson_meta, discipline_meta, attachments, task_meta
 from datetime import datetime
 
 from fastapi import APIRouter, Depends
@@ -56,6 +57,7 @@ def get_schedule(
             "group_name": group_name,
             "starts_at": lesson.starts_at,
             "topic": lesson.topic,
+                **lesson_meta(db, lesson, current_user),
         }
         for lesson, discipline_name, group_name in rows
     ]

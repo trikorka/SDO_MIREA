@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth.access import get_role_name
@@ -25,6 +25,7 @@ def serialize_event(
         "description": event.description,
         "event_type": event.event_type,
         "starts_at": event.starts_at,
+        "ends_at": event.ends_at,
         "location": event.location,
         "discipline_id": event.discipline_id,
         "discipline_name": discipline_name,
@@ -104,7 +105,7 @@ def list_events(
     if event_type:
         stmt = stmt.where(AcademicEvent.event_type == event_type)
     if upcoming_only:
-        stmt = stmt.where(AcademicEvent.starts_at >= datetime.now())
+        stmt = stmt.where(or_(AcademicEvent.starts_at >= datetime.now(), and_(AcademicEvent.ends_at.is_not(None), AcademicEvent.ends_at > datetime.now())))
 
     rows = db.execute(
         stmt.order_by(AcademicEvent.starts_at.asc(), AcademicEvent.id.desc())
@@ -131,11 +132,14 @@ def create_event(
             raise HTTPException(status_code=404, detail="Учебная группа не найдена")
         group_name = group.name
 
+    if data.ends_at and data.ends_at <= data.starts_at:
+        raise HTTPException(status_code=422, detail="Окончание должно быть позже начала")
     event = AcademicEvent(
         title=data.title.strip(),
         description=data.description.strip() if data.description and data.description.strip() else None,
         event_type=data.event_type,
         starts_at=data.starts_at,
+        ends_at=data.ends_at,
         location=data.location.strip() if data.location and data.location.strip() else None,
         discipline_id=data.discipline_id,
         group_id=data.group_id,

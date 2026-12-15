@@ -9,6 +9,14 @@ from sqlalchemy.orm import Session
 from app.models import Discipline, GroupDiscipline, Notification, Role, User
 
 
+def infer_notification_kind(title: str, code: str = "") -> str:
+    label = f"{title} {code}".lower()
+    for kind, terms in [("schedule", ("аудитор", "расписан", "schedule")), ("comment", ("комментар", "comment")), ("grade", ("оцен", "проверена", "проверена", "grade")), ("material", ("материал", "material")), ("submission", ("отправ", "прикреп", "submission"))]:
+        if any(term in label for term in terms):
+            return kind
+    return "general"
+
+
 def create_notification(
     db: Session,
     user_id: int,
@@ -29,6 +37,7 @@ def create_notification(
         user_id=user_id,
         code=notif_code,
         title=title[:150],
+        kind=infer_notification_kind(title, notif_code),
         message=message,
         is_read=False,
         created_at=datetime.now(),

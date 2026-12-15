@@ -329,3 +329,21 @@ def test_student_discipline_enriched_and_teacher_matrix(ctx):
 
     # Non-enrolled student cannot access teacher matrix
     assert client.get(f"/teacher/disciplines/{ctx['d1'].id}/matrix", headers=s2_hdr).status_code == 403
+
+
+def test_search_cyrillic_tokens_and_scope(ctx):
+    client = ctx["client"]
+    headers = login(client, "student1_ext", "StudentPass123!")
+    url = "/search/"
+    def search(query):
+        response = client.get(url, params={"q": query}, headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+    assert [row["id"] for row in search("ПРОГРАММИРОВАНИЕ")["disciplines"]] == [ctx["d1"].id]
+    assert [row["id"] for row in search("ЛАБОРАТОРНАЯ №1")["tasks"]] == [ctx["t1"].id]
+    assert not search("физика")["disciplines"]
+    assert not search("%_")["tasks"]
+    item = ctx["db"].get(Task, ctx["t1"].id)
+    item.title = "Отчёт по лабораторной 1"
+    ctx["db"].commit()
+    assert [row["id"] for row in search("ОТЧЕТ лабораторной")["tasks"]] == [item.id]
