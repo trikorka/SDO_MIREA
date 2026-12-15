@@ -80,7 +80,7 @@ def ensure_user(
 
     if user is None:
         if not password:
-            password = secrets.token_urlsafe(18)
+            password = secrets.token_urlsafe(8)
             print(
                 f"Создан тестовый аккаунт {username}. "
                 f"Временный пароль (сохраните его сейчас): {password}"
