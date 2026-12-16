@@ -1,11 +1,21 @@
-# СДО МИРЭА — MVP системы дистанционного обучения
+# Контур МИРЭА — MVP системы дистанционного обучения
 
 Рабочий демонстрационный прототип на вымышленных данных. Карточка основного сценария из пяти шагов.
+<<<<<<< HEAD
+=======
+
+- **Демо-стенд (Beget):** `<ВСТАВЬТЕ_ССЫЛКУ_НА_BEGET>`
+- **Сценарий демонстрации:** [DEMO_SCENARIO.md](./DEMO_SCENARIO.md)
+>>>>>>> f670154 (FINAL VERSION)
 
 ## Технологический стек и архитектура
 
 - **Backend:** Python 3.11+, FastAPI, SQLAlchemy 2.0, Alembic, SQLite, Argon2 (`pwdlib[argon2]`), JWT (`PyJWT`), Pydantic v2, Pytest.
+<<<<<<< HEAD
 - **Frontend:** React 18, TypeScript, Vite 6, React Router v6, Lucide Icons, модульные CSS-токены (`tokens.css`, `global.css`, `layout.css`, `components.css`).
+=======
+- **Frontend:** Node.js 20+ (минимум 18+), React 18, TypeScript, Vite 6, React Router v6, Lucide Icons, модульные CSS-токены (`tokens.css`, `global.css`, `layout.css`, `components.css`).
+>>>>>>> f670154 (FINAL VERSION)
 - **Безопасность:** хеширование паролей Argon2, JWT с версионированием (`token_version`) для мгновенного отзыва токенов при выходе, строгое разграничение прав по ролям (`student`, `teacher`, `admin`) и объектам (группы, дисциплины, файлы), защищённое скачивание файлов через API, одноразовые приглашения с SHA-256 хешем токена, запрет саморегистрации администратора.
 
 ## Что входит в демо
@@ -33,19 +43,21 @@
 
 ## Установка и запуск с нуля
 
+Требования: **Python 3.11+**, **Node.js 20+** (минимум 18+) и **npm**.
+
 ### 1. Backend
 
-```bash
+**Windows (PowerShell):**
+
+```powershell
 cd backend
 python -m venv .venv
-# Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
-# Linux / macOS:
-# source .venv/bin/activate
-
 python -m pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
+<<<<<<< HEAD
 Создайте `backend/.env` из шаблона и замените заглушку в `JWT_SECRET_KEY` на случайный ключ (сгенерировать можно командой `python -c "import secrets; print(secrets.token_hex(32))"`):
 
 ```bash
@@ -53,6 +65,22 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 # Linux / macOS:
 # cp .env.example .env
+=======
+**Linux / macOS:**
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+```
+
+Откройте созданный файл `backend/.env` и замените заглушку в `JWT_SECRET_KEY` на случайный ключ длиной не менее 32 символов. Сгенерировать ключ можно командой:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+>>>>>>> f670154 (FINAL VERSION)
 ```
 
 Примените миграции и наполните демонстрационную базу:
@@ -74,7 +102,7 @@ python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 ### 2. Frontend
 
-Откройте второй терминал:
+Откройте второй терминал (требуется Node.js 20+ / минимум 18+):
 
 ```bash
 cd frontend
@@ -86,7 +114,11 @@ npm run dev
 
 ## Как открыть на телефоне
 
+<<<<<<< HEAD
 Для проверки на телефоне в одной доверенной локальной сети вместо обычного запуска фронтенда используйте `npm run dev -- --host 0.0.0.0`. Откройте `http://ЛОКАЛЬНЫЙ_IP_КОМПЬЮТЕРА:5173` (чтобы узнать ЛОКАЛЬНЫЙ_IP_КОМПЬЮТЕРА введите ipconfig в новой командной строке. Значение IPv4-адрес является нужным значением) на телефоне. Бэкенд оставьте на `127.0.0.1:8000`: к нему обращается прокси Vite. При проверке по сети используйте только демонстрационные пароли и данные; не выкладывайте Vite dev-сервер в Интернет.
+=======
+Для проверки на телефоне в одной доверенной локальной сети вместо обычного запуска фронтенда используйте `npm run dev -- --host 0.0.0.0`. Откройте `http://ЛОКАЛЬНЫЙ_IP_КОМПЬЮТЕРА:5173` (чтобы узнать `ЛОКАЛЬНЫЙ_IP_КОМПЬЮТЕРА`, введите `ipconfig` в новой командной строке на Windows и найдите `IPv4-адрес`, либо `ip a` / `ifconfig` на Linux/macOS) на телефоне. Бэкенд оставьте на `127.0.0.1:8000`: к нему обращается прокси Vite. При проверке по сети используйте только демонстрационные пароли и данные; не выкладывайте Vite dev-сервер в Интернет.
+>>>>>>> f670154 (FINAL VERSION)
 
 Во время работы приложения сторонние сервисы не требуются. SVG выгружены из Figma и хранятся локально. Для установки зависимостей потребуются реестры npm и PyPI (или локальный кэш). Figma нужна только для сверки дизайна.
 

@@ -36,7 +36,44 @@ export function LoginPage() {
     }
   }
 
-  return <div className="figma-auth-shell"><section className="figma-auth-card figma-login-card"><h1>СДО МИРЭА</h1><p>Войдите, чтобы перейти к учебным работам.</p>{error&&<div className="notice notice-error">{error}</div>}<form className="form-stack" onSubmit={handleSubmit}><label className="field-label">Логин<input className="text-input" value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required/></label><label className="field-label">Пароль<input className="text-input" type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/></label><button className="button button-primary button-wide" disabled={submitting} type="submit">{submitting?"Входим…":"Войти"}</button></form></section></div>;
+  return (
+    <div className="figma-auth-shell">
+      <section className="figma-auth-card figma-login-card">
+        <div className="figma-login-brand">
+          <img className="university-mark" src="/brand/mirea.svg" width={40} height={40} alt="" />
+          <h1>Контур МИРЭА</h1>
+        </div>
+        <p>Войдите, чтобы перейти к учебным работам.</p>
+        {error && <div className="notice notice-error">{error}</div>}
+        <form className="form-stack" onSubmit={handleSubmit}>
+          <label className="field-label">
+            Логин
+            <input
+              className="text-input"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              required
+            />
+          </label>
+          <label className="field-label">
+            Пароль
+            <input
+              className="text-input"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </label>
+          <button className="button button-primary button-wide" disabled={submitting} type="submit">
+            {submitting ? "Входим…" : "Войти"}
+          </button>
+        </form>
+      </section>
+    </div>
+  );
 }
 
 export function InvitationPage() {
@@ -75,7 +112,7 @@ export function InvitationPage() {
     <div className="figma-auth-shell">
       <div className="figma-auth-brand">
         <img className="university-mark" src="/brand/mirea.svg" width={40} height={40} alt=""/>
-        <h1>СДО МИРЭА</h1>
+        <h1>Контур МИРЭА</h1>
       </div>
 
       <section className="figma-auth-card">

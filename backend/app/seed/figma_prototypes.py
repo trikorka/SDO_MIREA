@@ -21,6 +21,23 @@ NAMES = [
     'Фёдорова Софья Ильинична',
 ]
 
+
+def demo_student_name(full_name, group_index):
+    surname, given_name, patronymic = full_name.split()
+    male = patronymic.endswith("ич")
+    surnames = [name.split()[0] for name in NAMES if name.endswith("ич") == male]
+    # Keep student2's name from the demo scenario, and move its original copy to another surname.
+    if full_name == "Лукина Вера Романовна" and group_index in (0, 1):
+        group_index = 1 - group_index
+    surname_index = (surnames.index(surname) + 7 * group_index) % len(surnames)
+    return f"{surnames[surname_index]} {given_name} {patronymic}"
+
+
+def short_student_name(user):
+    surname, given_name, patronymic = user.full_name.split()
+    return f"{surname} {given_name[0]}. {patronymic[0]}."
+
+
 def seed_prototypes(db, make_user, *, now=None):
     """Use actual persisted rows. Calendar dates follow the local demo day.
 
@@ -47,7 +64,7 @@ def seed_prototypes(db, make_user, *, now=None):
         rows=[]
         for i,full in enumerate(NAMES):
             username='student1' if gi==0 and i==0 else 'student2' if gi==1 and i==3 else f'figma_{gi:02d}_{i:02d}'
-            rows.append(make_user(username,full,student.id,group.id,username in ('student1','student2')))
+            rows.append(make_user(username,demo_student_name(full,gi),student.id,group.id,username in ('student1','student2')))
         rosters[name]=rows
     me=rosters['ДЕМО-12-24'][0]
     year=f'{today.year}/{(today.year+1)%100:02d}'
@@ -128,7 +145,9 @@ def seed_prototypes(db, make_user, *, now=None):
     for i,(title,location,delta) in enumerate([('Практикум по прототипированию','Технопарк РТУ МИРЭА',0),('День студенческих проектов','Главный корпус',10),('Встреча клуба головоломок','Ауд. Г-207',17),('Выставка цифровых макетов','Главный корпус',30)]):
         start=(now-timedelta(minutes=10) if not delta else datetime.combine(today+timedelta(days=delta),time(17,30)))
         add(AcademicEvent,title=title,event_type='general',starts_at=start,ends_at=start+timedelta(hours=2),location=location,group_id=groups[main_group].id)
-    for user,items in [(me,[('Новые материалы по прикладной логике','Файлы к теме «Логика»','material'),('Изменение аудитории','Цифровые устройства · Е-308','schedule'),('Оценка за лабораторную работу № 2','Разработка программных модулей','grade'),('Комментарий преподавателя','Практическая работа № 1','comment')]),(teacher1,[('Лаптев Б. О. прикрепил работу','Практическая работа № 3 · ДЕМО-14-24','submission'),('Рябцев Т. И. отправил работу','Практическая работа № 2 · ДЕМО-11-25','submission'),('Процент выполнения ТК','Информация для преподавателей','general')])]:
+    analysis_student = short_student_name(rosters[current_group][0])
+    media_student = short_student_name(rosters['ДЕМО-11-25'][1])
+    for user,items in [(me,[('Новые материалы по прикладной логике','Файлы к теме «Логика»','material'),('Изменение аудитории','Цифровые устройства · Е-308','schedule'),('Оценка за лабораторную работу № 2','Разработка программных модулей','grade'),('Комментарий преподавателя','Практическая работа № 1','comment')]),(teacher1,[(f'{analysis_student} прикрепил работу','Практическая работа № 3 · ДЕМО-14-24','submission'),(f'{media_student} отправил работу','Практическая работа № 2 · ДЕМО-11-25','submission'),('Процент выполнения ТК','Информация для преподавателей','general')])]:
         for i,(title,message,kind) in enumerate(items): add(Notification,user_id=user.id,code=f'figma_{i}',title=title,message=message,kind=kind,is_read=(user==me and i>1),created_at=now-timedelta(minutes=i*7+5))
     for d,author in [(motion,teacher2),(analysis,teacher1)]:
         for category,desc in [('Лекционные материалы','Тексты и презентации'),('Практические занятия','Методические указания'),('Литература и источники','Рекомендуемые ресурсы')]:

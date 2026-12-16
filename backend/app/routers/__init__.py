@@ -1,1 +1,1 @@
-"""API routers for the University SDO backend."""
+"""API routers for Контур МИРЭА."""

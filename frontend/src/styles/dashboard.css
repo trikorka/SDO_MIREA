@@ -200,7 +200,8 @@ a .kit-item:hover,a.kit-item:hover,a.kit-schedule:hover .kit-item{border-color:v
   .group-journal-mobile-table th:first-child{padding-inline:6px}
   .topbar .topbar-actions{flex:0 0 auto}
   .topbar .topbar-left{flex:1 1 0;min-width:0}
-  .topbar .mobile-brand{overflow:hidden;text-overflow:ellipsis}
+  .topbar .mobile-brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .topbar .mobile-brand > span { overflow: hidden; text-overflow: ellipsis; }
   .topbar-actions .topbar-search-wrap{display:none}
 }
 @media(max-width:900px){.workspace,.sidebar-collapsed .workspace{transition:none}}
@@ -213,6 +214,8 @@ a .kit-item:hover,a.kit-item:hover,a.kit-schedule:hover .kit-item{border-color:v
 
 /* Figma: Field/Search, Search/Dropdown, File/Upload and dashboard reorder states. */
 .university-mark { display:block; flex:none; }
+.figma-login-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.figma-login-brand h1 { margin: 0; }
 .kit-search-field { display:flex; align-items:center; gap:8px; width:100%; min-width:0; height:40px; padding:0 12px; color:var(--color-text-secondary); border:1px solid var(--color-border-default); border-radius:8px; background:var(--color-background-surface); }
 .kit-search-field:focus-within { border-color:var(--color-primary); }
 .kit-search-field > svg { flex:none; }

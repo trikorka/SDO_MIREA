@@ -19,3 +19,5 @@ frontend/.env
 # IDE & OS
 .DS_Store
 Thumbs.db
+
+.vscode/

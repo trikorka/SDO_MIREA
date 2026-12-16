@@ -23,7 +23,7 @@ from app.routers import (
 )
 
 app = FastAPI(
-    title="University SDO (СДО МИРЭА)",
+    title="Контур МИРЭА",
     description="Система дистанционного образования университета — MVP API",
     version="1.0.0",
 )
@@ -49,7 +49,7 @@ app.include_router(search.router)
 
 @app.get("/")
 def home():
-    return {"message": "University SDO backend is running!"}
+    return {"message": "API «Контур МИРЭА» работает"}
 
 
 @app.get("/health")

@@ -38,10 +38,14 @@ def test_prototype_fixture():
         seed_prototypes(db,make_user,now=now)
         db.commit()
         me=db.scalar(select(User).where(User.username=='student1'))
+        second_student=db.scalar(select(User).where(User.username=='student2'))
         teacher=db.scalar(select(User).where(User.username=='teacher1'))
         motion=db.scalar(select(Discipline).where(Discipline.name=='Моушн-графика'))
         assert me.full_name == 'Лаптев Борис Олегович'
+        assert second_student.full_name == 'Лукина Вера Романовна'
         assert teacher.full_name == 'Воронова Нина Викторовна'
+        student_names = db.scalars(select(User.full_name).where(User.group_id.is_not(None))).all()
+        assert len(student_names) == len(set(student_names)) == 196
         assert db.scalar(select(func.count(User.id)).where(User.group_id==me.group_id))==28
         assert db.scalar(select(func.count(Submission.id)).where(Submission.review_status=='submitted'))==24
         assert db.scalar(select(func.count(Notification.id)).where(Notification.user_id==me.id))==4

@@ -284,7 +284,12 @@ function AppShellInner() {
 
       <aside className={`sidebar${mobileOpen ? " sidebar-mobile-open" : ""}`} aria-label="Навигация">
         <div className="brand-row">
-          {!collapsed && <><img className="university-mark" src="/brand/mirea.svg" width={40} height={40} alt=""/><span className="brand-name">СДО МИРЭА</span></>}
+          {!collapsed && (
+            <>
+              <img className="university-mark" src="/brand/mirea.svg" width={40} height={40} alt="" />
+              <span className="brand-name">Контур МИРЭА</span>
+            </>
+          )}
           <button
             type="button"
             className="icon-button sidebar-toggle desktop-only"
@@ -342,7 +347,10 @@ function AppShellInner() {
             >
               <Menu size={19} />
             </button>
-            <span className="mobile-brand">СДО МИРЭА</span>
+            <span className="mobile-brand">
+              <img className="university-mark" src="/brand/mirea.svg" width={24} height={24} alt="" />
+              <span>Контур МИРЭА</span>
+            </span>
             <nav className="breadcrumbs" aria-label="Навигационная цепочка">
               <span>{cabinetPrefix}</span>
               <span className="crumb-separator">›</span>
