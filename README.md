@@ -4,7 +4,7 @@
 <<<<<<< HEAD
 =======
 
-- **Демо-стенд (Beget):** `<ВСТАВЬТЕ_ССЫЛКУ_НА_BEGET>`
+- **Демо-стенд (Beget):** `https://konturmirea.mywire.org`
 - **Сценарий демонстрации:** [DEMO_SCENARIO.md](./DEMO_SCENARIO.md)
 >>>>>>> f670154 (FINAL VERSION)
 
